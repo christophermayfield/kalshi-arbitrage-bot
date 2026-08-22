@@ -52,6 +52,11 @@ jobs:
         run: |
           python -m pytest tests/unit/ -v --cov=src --cov-report=xml
 
+      - name: Run sandbox validation suite
+        run: |
+          python -m pytest tests/integration/test_sandbox_validation.py -v
+          python -m src.sandbox.cli --suite --cycles 2 --report-dir data/sandbox_reports
+
       - name: Upload coverage
         uses: codecov/codecov-action@v3
         with:
