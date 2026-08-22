@@ -77,14 +77,15 @@ jobs:
 
     - name: Run integration tests
       run: |
-        python -m pytest tests/integration/ -v --timeout=300
+        python -m pytest tests/integration/ -v
       timeout-minutes: 15
 
     - name: Run performance tests
       run: |
-        pytest tests/performance/ -v --benchmark-only
+        python -m pytest tests/performance/ -v --benchmark-only
       continue-on-error: true
       timeout-minutes: 30
+      if: hashFiles('tests/performance/**') != ''
 
   build-docker:
     runs-on: ubuntu-latest
