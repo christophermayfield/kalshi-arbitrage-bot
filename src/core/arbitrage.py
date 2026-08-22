@@ -1,16 +1,10 @@
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 from enum import Enum
 from datetime import datetime, timezone
 import asyncio
 
 from src.core.orderbook import OrderBook, OrderSide
-from src.core.predictive_models import EnsembleForecaster, get_arbitrage_timing_signal
-from src.core.sentiment_analyzer import SentimentAggregator, get_market_sentiment_signal
-from src.core.statistical_arbitrage import (
-    StatisticalArbitrageDetector,
-    StatisticalArbitrageOpportunity,
-)
 from src.utils.logging_utils import get_logger
 
 logger = get_logger("arbitrage")
@@ -99,21 +93,46 @@ class ArbitrageDetector:
         self.sentiment_weight = sentiment_weight
         self.enable_statistical_arbitrage = enable_statistical_arbitrage
 
-        # Initialize ML components
-        self.forecaster = EnsembleForecaster() if enable_predictive_models else None
-        self.sentiment_aggregator = (
-            SentimentAggregator() if enable_sentiment_analysis else None
-        )
+        # Optional ML components — imported lazily so core detection works without
+        # heavy deps (prophet/darts/sqlalchemy).
+        self.forecaster = None
+        self.sentiment_aggregator = None
+        if enable_predictive_models:
+            try:
+                from src.core.predictive_models import EnsembleForecaster
 
-        # Initialize statistical arbitrage detector
+                self.forecaster = EnsembleForecaster()
+            except ImportError as e:
+                logger.warning(
+                    "Predictive models unavailable (%s); continuing without them", e
+                )
+                self.enable_predictive_models = False
+
+        if enable_sentiment_analysis:
+            try:
+                from src.core.sentiment_analyzer import SentimentAggregator
+
+                self.sentiment_aggregator = SentimentAggregator()
+            except ImportError as e:
+                logger.warning(
+                    "Sentiment analysis unavailable (%s); continuing without it", e
+                )
+                self.enable_sentiment_analysis = False
+
         self.statistical_detector = None
         if enable_statistical_arbitrage:
-            from src.core.statistical_arbitrage import StatisticalArbitrageDetector
+            try:
+                from src.core.statistical_arbitrage import StatisticalArbitrageDetector
 
-            self.statistical_detector = StatisticalArbitrageDetector(
-                strategies=["mean_reversion", "pairs_trading"],
-                config=statistical_config or {},
-            )
+                self.statistical_detector = StatisticalArbitrageDetector(
+                    strategies=["mean_reversion", "pairs_trading"],
+                    config=statistical_config or {},
+                )
+            except ImportError as e:
+                logger.warning(
+                    "Statistical arbitrage unavailable (%s); continuing without it", e
+                )
+                self.enable_statistical_arbitrage = False
 
         self.portfolio_manager = portfolio_manager
 
@@ -364,8 +383,9 @@ class ArbitrageDetector:
             else:
                 current_spread = market_1.get_spread_percent() if market_1 else 0
 
-            # Get timing signal, reusing cached forecaster
             try:
+                from src.core.predictive_models import get_arbitrage_timing_signal
+
                 timing_signal = await get_arbitrage_timing_signal(
                     opportunity.market_id_1,
                     current_spread,
@@ -403,9 +423,10 @@ class ArbitrageDetector:
                         abs(sentiment_score) * 0.3
                     )  # Max 30% boost based on sentiment strength
 
-            # Get fresh sentiment data, reusing cached aggregator
             event_keywords = self._extract_event_keywords(market_id)
             try:
+                from src.core.sentiment_analyzer import get_market_sentiment_signal
+
                 sentiment_signal = await get_market_sentiment_signal(
                     market_id, event_keywords, aggregator=self.sentiment_aggregator
                 )
@@ -495,8 +516,8 @@ class ArbitrageDetector:
 
     async def scan_for_opportunities(
         self, orderbooks: Dict[str, OrderBook]
-    ) -> List[Union[ArbitrageOpportunity, StatisticalArbitrageOpportunity]]:
-        opportunities = []
+    ) -> List[ArbitrageOpportunity]:
+        opportunities: List[ArbitrageOpportunity] = []
 
         # Process internal arbitrage
         internal_results = []

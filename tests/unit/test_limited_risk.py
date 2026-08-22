@@ -5,7 +5,7 @@ Tests the core functionality of the $10-$15 trading constraints.
 """
 
 import pytest
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 
 from src.core.limited_risk_manager import (
     LimitedRiskManager,
@@ -102,7 +102,7 @@ class TestLimitedRiskManager:
 
     def test_can_execute_trade_cooldown_active(self, manager):
         """Test trade blocked during cooldown."""
-        manager.daily_stats.last_trade_time = datetime.utcnow()
+        manager.daily_stats.last_trade_time = datetime.now(timezone.utc)
         can_trade, status, reason = manager.can_execute_trade()
         assert can_trade is False
         assert status == RiskStatus.COOLDOWN

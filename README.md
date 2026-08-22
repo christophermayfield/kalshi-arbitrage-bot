@@ -26,6 +26,7 @@ The bot continuously scans order books, identifies profitable opportunities, and
   - Circuit breaker for consecutive losses
   - Position sizing controls
 - **Paper Trading Mode**: Test strategies without risking real money
+- **Sandbox Validation**: Deterministic E2E scenarios with pass/fail gates (no API keys)
 - **Database Persistence**: SQLite storage for trades and positions
 - **Position Reconciliation**: Automatic sync with exchange
 - **Prometheus Metrics**: Built-in monitoring for performance tracking
@@ -94,6 +95,22 @@ python3 -m src.main
 docker build -t kalshi-arbitrage-bot .
 docker run -v $(pwd)/config.yaml:/app/config.yaml kalshi-arbitrage-bot
 ```
+
+#### End-to-End Sandbox Validation
+Validate the full loop (scan → detect → execute → reconcile) against a deterministic mock exchange — no API keys required:
+
+```bash
+# Run all built-in scenarios with pass/fail gates
+python -m src.sandbox.cli --suite
+
+# Single scenario
+python -m src.sandbox.cli --scenario healthy_internal_arb --cycles 5
+
+# List scenarios
+python -m src.sandbox.cli --list
+```
+
+Reports are written to `data/sandbox_reports/`. Scenarios cover happy-path arb, no-opportunity negatives, one-sided fill failures, partial fills, insufficient balance, and daily-loss circuit breaker.
 
 ### Configuration Options
 
