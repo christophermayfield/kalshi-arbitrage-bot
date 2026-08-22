@@ -1,0 +1,33 @@
+[project]
+name = "kalshi-arbitrage-bot"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = [
+    ".git",
+    "__pycache__",
+    "alembic",
+    "data",
+    "examples",
+]
+
+[tool.ruff.lint]
+# Enforce on new/changed code paths first; expand repo-wide over time.
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["F401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["F841"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "venv"]
+skips = ["B101"]

@@ -50,9 +50,7 @@ class ValidationMetrics:
             self.fill_rate = self.trades_succeeded / self.trades_attempted
         else:
             self.fill_rate = 0.0
-        self.realized_pnl_cents = (
-            self.ending_balance_cents - self.starting_balance_cents
-        )
+        self.realized_pnl_cents = self.ending_balance_cents - self.starting_balance_cents
 
 
 @dataclass
@@ -83,7 +81,8 @@ class ValidationReport:
 
     def evaluate_gates(self, scenario_expectations: Dict[str, Any]) -> None:
         """Apply pass/fail gates from scenario expectations + absolute safety rules."""
-        assert self.metrics is not None
+        if self.metrics is None:
+            raise ValueError("Cannot evaluate gates without metrics")
         m = self.metrics
         gates: List[ValidationGate] = []
 
@@ -93,9 +92,7 @@ class ValidationReport:
         min_opps = scenario_expectations.get("min_opportunities_per_cycle", 1)
 
         if expect_opps:
-            actual_avg = (
-                m.opportunities_found / m.cycles if m.cycles else 0
-            )
+            actual_avg = m.opportunities_found / m.cycles if m.cycles else 0
             gates.append(
                 ValidationGate(
                     name="opportunities_detected",
@@ -182,9 +179,7 @@ class ValidationReport:
         )
 
         # Absolute safety: no unhandled exceptions buried in cycle errors
-        critical_errors = [
-            e for e in m.errors if "unhandled" in e.lower() or "traceback" in e.lower()
-        ]
+        critical_errors = [e for e in m.errors if "unhandled" in e.lower() or "traceback" in e.lower()]
         gates.append(
             ValidationGate(
                 name="no_critical_errors",
@@ -225,7 +220,5 @@ class ValidationReport:
         ]
         for gate in self.gates:
             mark = "✓" if gate.passed else "✗"
-            lines.append(
-                f"    {mark} {gate.name}: expected={gate.expected} actual={gate.actual}"
-            )
+            lines.append(f"    {mark} {gate.name}: expected={gate.expected} actual={gate.actual}")
         return lines

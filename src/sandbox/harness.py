@@ -163,9 +163,7 @@ class SandboxValidationHarness:
 
             portfolio = await self.exchange.get_portfolio()
             result.balance_cents = portfolio["balance_cents"]
-            result.open_positions = len(
-                [p for p in portfolio["positions"].values() if p != 0]
-            )
+            result.open_positions = len([p for p in portfolio["positions"].values() if p != 0])
         except Exception as e:
             logger.exception("Unhandled error in cycle %s", cycle_idx)
             result.errors.append(f"unhandled: {e}")

@@ -165,9 +165,7 @@ class SandboxExchange:
         self.orders[order_id] = order
         return order
 
-    def _apply_fill(
-        self, market_id: str, side: str, price: int, quantity: int
-    ) -> None:
+    def _apply_fill(self, market_id: str, side: str, price: int, quantity: int) -> None:
         cost = price * quantity
         if side == "BUY":
             self.balance_cents -= cost

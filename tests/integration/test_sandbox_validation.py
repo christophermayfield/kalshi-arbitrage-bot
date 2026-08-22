@@ -58,9 +58,7 @@ async def test_one_sided_fill_failure_detected(tmp_path: Path):
     )
     assert report.passed, [g for g in report.gates if not g.passed]
     assert report.metrics.trades_succeeded == 0
-    assert (
-        report.metrics.one_sided_fills > 0 or report.metrics.trades_failed > 0
-    )
+    assert report.metrics.one_sided_fills > 0 or report.metrics.trades_failed > 0
 
 
 @pytest.mark.asyncio
@@ -98,11 +96,7 @@ async def test_daily_loss_circuit_blocks(tmp_path: Path):
     assert report.passed, [g for g in report.gates if not g.passed]
     assert report.metrics.trades_succeeded == 0
     # Either risk_blocks counted or all attempts failed via risk
-    assert (
-        report.metrics.risk_blocks >= 1
-        or report.metrics.trades_attempted == 0
-        or report.metrics.trades_failed >= 1
-    )
+    assert report.metrics.risk_blocks >= 1 or report.metrics.trades_attempted == 0 or report.metrics.trades_failed >= 1
 
 
 @pytest.mark.asyncio

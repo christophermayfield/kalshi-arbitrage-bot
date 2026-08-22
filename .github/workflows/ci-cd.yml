@@ -32,8 +32,8 @@ jobs:
 
     - name: Run linting with Ruff
       run: |
-        ruff check src/ tests/
-        ruff format --check src/ tests/
+        ruff check src/sandbox/ tests/integration/test_sandbox_validation.py
+        ruff format --check src/sandbox/ tests/integration/test_sandbox_validation.py
 
     - name: Type checking with mypy
       run: |

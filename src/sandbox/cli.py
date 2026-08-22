@@ -91,9 +91,7 @@ async def _async_main(args: argparse.Namespace) -> int:
             for r in reports:
                 mark = "PASS" if r.passed else "FAIL"
                 print(f"  [{mark}] {r.scenario}")
-            print(
-                f"\n{len(reports) - len(failed)}/{len(reports)} scenarios passed"
-            )
+            print(f"\n{len(reports) - len(failed)}/{len(reports)} scenarios passed")
         return 1 if failed else 0
 
     report = await run_scenario(

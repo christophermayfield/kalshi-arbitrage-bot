@@ -66,15 +66,10 @@ class SandboxExecutor:
             return ExecutionResult(
                 success=False,
                 opportunity_id=opportunity.id,
-                error=(
-                    f"Order value {order_value} exceeds max "
-                    f"{self.max_order_value_cents}"
-                ),
+                error=(f"Order value {order_value} exceeds max {self.max_order_value_cents}"),
             )
 
-        can_open, open_reason = self.portfolio.can_open_position(
-            opportunity.quantity, opportunity.buy_price
-        )
+        can_open, open_reason = self.portfolio.can_open_position(opportunity.quantity, opportunity.buy_price)
         if not can_open:
             return ExecutionResult(
                 success=False,
@@ -139,9 +134,7 @@ class SandboxExecutor:
         logger.warning("Execution failed for %s: %s", opportunity.id, result.error)
         return result
 
-    async def _place_leg(
-        self, market_id: str, side: str, price: int, quantity: int
-    ) -> LegResult:
+    async def _place_leg(self, market_id: str, side: str, price: int, quantity: int) -> LegResult:
         try:
             order = await self.exchange.create_order(
                 market_id=market_id,
@@ -209,9 +202,7 @@ class SandboxExecutor:
             price=buy.filled_price,
             pnl=net_pnl,
         )
-        self.portfolio.daily_stats["daily_pnl"] = (
-            self.portfolio.daily_stats.get("daily_pnl", 0) + net_pnl
-        )
+        self.portfolio.daily_stats["daily_pnl"] = self.portfolio.daily_stats.get("daily_pnl", 0) + net_pnl
         # Flat after successful arb — clear residual position tracking on exchange
         # for same-market internal arb; for cross-market leave residual inventory.
         if opportunity.buy_market_id == opportunity.sell_market_id:
