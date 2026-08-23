@@ -3,8 +3,8 @@
 import asyncio
 import json
 import logging
-from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.websockets import WebSocketDisconnect
@@ -37,9 +37,7 @@ class WebSocketManager:
 
         # Send current opportunities
         opportunities = self.get_recent_opportunities()
-        await self.send_to_client(
-            client_id, {"type": "opportunities", "opportunities": opportunities}
-        )
+        await self.send_to_client(client_id, {"type": "opportunities", "opportunities": opportunities})
 
         # Send strategy performance stats
         stats = self.get_strategy_stats()
@@ -47,9 +45,7 @@ class WebSocketManager:
 
         # Send P&L data
         pnl_data = self.get_pnl_data()
-        await self.send_to_client(
-            client_id, {"type": "pnl_update", "pnl_data": pnl_data}
-        )
+        await self.send_to_client(client_id, {"type": "pnl_update", "pnl_data": pnl_data})
 
         # Add to subscribers
         self.subscribers[client_id] = {
@@ -216,15 +212,11 @@ class WebSocketManager:
             elif data.get("type") == "get_opportunities":
                 # Send current opportunities
                 opportunities = self.get_recent_opportunities()
-                await self.send_to_client(
-                    client_id, {"type": "opportunities", "opportunities": opportunities}
-                )
+                await self.send_to_client(client_id, {"type": "opportunities", "opportunities": opportunities})
 
             # Add more message handlers as needed
             else:
-                logger.warning(
-                    f"Unknown message type from {client_id}: {data.get('type')}"
-                )
+                logger.warning(f"Unknown message type from {client_id}: {data.get('type')}")
 
         except Exception as e:
             logger.error(f"Error handling message from {client_id}: {e}")
@@ -237,9 +229,7 @@ ws_manager = WebSocketManager()
 async def websocket_endpoint(websocket: WebSocket):
     """Main WebSocket endpoint."""
     # Extract client ID from query parameters or headers
-    client_id = websocket.query_params.get(
-        "client_id", f"client_{datetime.now(timezone.utc).timestamp()}"
-    )
+    client_id = websocket.query_params.get("client_id", f"client_{datetime.now(timezone.utc).timestamp()}")
 
     await ws_manager.connect(websocket, client_id)
 

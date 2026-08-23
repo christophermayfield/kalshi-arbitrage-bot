@@ -1,26 +1,27 @@
 """Automated strategy generation and optimization system."""
 
-from typing import Dict, List, Optional, Any, Tuple, Union
-from datetime import datetime, timedelta, timezone
-from dataclasses import dataclass, asdict
-from enum import Enum
+import asyncio
+import itertools
 import json
+import logging
+import uuid
+from abc import ABC, abstractmethod
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
+from enum import Enum
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingRegressor
-from sklearn.model_selection import cross_val_score, TimeSeriesSplit
+from sklearn.ensemble import GradientBoostingRegressor, RandomForestClassifier
 from sklearn.metrics import accuracy_score, mean_squared_error, r2_score
-import asyncio
-import logging
-from pathlib import Path
-import uuid
-import itertools
-from abc import ABC, abstractmethod
+from sklearn.model_selection import TimeSeriesSplit, cross_val_score
 
-from src.utils.config import Config
-from src.utils.logging_utils import get_logger
 from src.backtesting.advanced_backtesting import AdvancedBacktester
 from src.ml.pipeline import MLPipeline
+from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 
 logger = get_logger(__name__)
 
@@ -136,9 +137,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
                 strategy = self._create_pair_strategy(pair, template, market_data)
 
                 # Optimize strategy
-                optimized_strategy = self.optimize_strategy(
-                    strategy, market_data, optimization_method
-                )
+                optimized_strategy = self.optimize_strategy(strategy, market_data, optimization_method)
 
                 # Score strategy
                 score = self._score_strategy(optimized_strategy, template)
@@ -253,9 +252,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
         risk_management = {
             "max_position_size": parameters.get("max_position_size", 0.1),
             "stop_loss": parameters.get("stop_loss", 0.05),
-            "position_timeout": parameters.get(
-                "position_timeout", 24 * 60 * 60
-            ),  # 24 hours in seconds
+            "position_timeout": parameters.get("position_timeout", 24 * 60 * 60),  # 24 hours in seconds
         }
 
         return GeneratedStrategy(
@@ -295,9 +292,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
             elif optimization_method == OptimizationMethod.BAYESIAN:
                 best_params = self._bayesian_optimization(strategy, market_data)
             else:
-                logger.warning(
-                    f"Optimization method {optimization_method} not implemented"
-                )
+                logger.warning(f"Optimization method {optimization_method} not implemented")
                 return strategy
 
             # Update strategy with optimized parameters
@@ -313,9 +308,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
             logger.error(f"Failed to optimize strategy: {e}")
             return strategy
 
-    def _grid_search_optimization(
-        self, strategy: GeneratedStrategy, market_data: pd.DataFrame
-    ) -> Dict[str, Any]:
+    def _grid_search_optimization(self, strategy: GeneratedStrategy, market_data: pd.DataFrame) -> Dict[str, Any]:
         """Perform grid search optimization."""
         try:
             best_params = {}
@@ -385,13 +378,11 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
             logger.error(f"Random search optimization failed: {e}")
             return strategy.parameters
 
-    def _bayesian_optimization(
-        self, strategy: GeneratedStrategy, market_data: pd.DataFrame
-    ) -> Dict[str, Any]:
+    def _bayesian_optimization(self, strategy: GeneratedStrategy, market_data: pd.DataFrame) -> Dict[str, Any]:
         """Perform Bayesian optimization."""
         try:
             from skopt import gp_minimize
-            from skopt.space import Real, Integer
+            from skopt.space import Integer, Real
 
             # Define parameter space
             param_space = [
@@ -436,9 +427,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
             logger.error(f"Bayesian optimization failed: {e}")
             return strategy.parameters
 
-    def _generate_random_parameters(
-        self, strategy: GeneratedStrategy
-    ) -> Dict[str, Any]:
+    def _generate_random_parameters(self, strategy: GeneratedStrategy) -> Dict[str, Any]:
         """Generate random parameter values."""
         params = {}
 
@@ -450,9 +439,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
 
         return params
 
-    def _evaluate_strategy_score(
-        self, strategy: GeneratedStrategy, market_data: pd.DataFrame
-    ) -> float:
+    def _evaluate_strategy_score(self, strategy: GeneratedStrategy, market_data: pd.DataFrame) -> float:
         """Evaluate strategy and return composite score."""
         try:
             # Run backtest
@@ -482,9 +469,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
 
             # Profit factor (10% weight)
             profit_factor = metrics.get("profit_factor", 1)
-            score += 0.1 * min(
-                2.0, max(0, (profit_factor - 1) / 2)
-            )  # Normalize to 0-2, then 0-1
+            score += 0.1 * min(2.0, max(0, (profit_factor - 1) / 2))  # Normalize to 0-2, then 0-1
 
             return score
 
@@ -492,9 +477,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
             logger.error(f"Failed to evaluate strategy score: {e}")
             return 0.0
 
-    def _run_backtest(
-        self, strategy: GeneratedStrategy, market_data: pd.DataFrame
-    ) -> Dict[str, Any]:
+    def _run_backtest(self, strategy: GeneratedStrategy, market_data: pd.DataFrame) -> Dict[str, Any]:
         """Run backtest for strategy."""
         try:
             # Create strategy configuration for backtester
@@ -523,9 +506,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
             logger.error(f"Failed to run backtest: {e}")
             return {"performance_metrics": {}, "trade_results": []}
 
-    def _evaluate_strategy(
-        self, strategy: GeneratedStrategy, market_data: pd.DataFrame
-    ) -> GeneratedStrategy:
+    def _evaluate_strategy(self, strategy: GeneratedStrategy, market_data: pd.DataFrame) -> GeneratedStrategy:
         """Evaluate strategy and update performance metrics."""
         try:
             # Run backtest
@@ -533,9 +514,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
 
             # Update strategy with results
             strategy.backtest_results = backtest_results
-            strategy.performance_metrics = backtest_results.get(
-                "performance_metrics", {}
-            )
+            strategy.performance_metrics = backtest_results.get("performance_metrics", {})
 
             return strategy
 
@@ -543,9 +522,7 @@ class StatisticalArbitrageGenerator(StrategyGenerator):
             logger.error(f"Failed to evaluate strategy: {e}")
             return strategy
 
-    def _score_strategy(
-        self, strategy: GeneratedStrategy, template: StrategyTemplate
-    ) -> float:
+    def _score_strategy(self, strategy: GeneratedStrategy, template: StrategyTemplate) -> float:
         """Score strategy against template criteria."""
         try:
             score = 0.0
@@ -593,9 +570,7 @@ class AutoStrategyGenerator:
         self.config = config or Config()
         self.templates = self._load_templates()
         self.generators = {
-            StrategyType.STATISTICAL_ARBITRAGE: StatisticalArbitrageGenerator(
-                self.config
-            ),
+            StrategyType.STATISTICAL_ARBITRAGE: StatisticalArbitrageGenerator(self.config),
             # Add other generators as needed
         }
 
@@ -615,9 +590,7 @@ class AutoStrategyGenerator:
                 template_id=template_id,
                 name=template_data.get("name", template_id),
                 description=template_data.get("description", ""),
-                strategy_type=StrategyType(
-                    template_data.get("strategy_type", "statistical_arbitrage")
-                ),
+                strategy_type=StrategyType(template_data.get("strategy_type", "statistical_arbitrage")),
                 parameter_space=template_data.get("parameter_space", {}),
                 feature_requirements=template_data.get("feature_requirements", []),
                 data_requirements=template_data.get("data_requirements", {}),
@@ -680,9 +653,7 @@ class AutoStrategyGenerator:
             for strategy_type in strategy_types:
                 # Get relevant templates
                 relevant_templates = [
-                    template
-                    for template in self.templates.values()
-                    if template.strategy_type == strategy_type
+                    template for template in self.templates.values() if template.strategy_type == strategy_type
                 ]
 
                 if not relevant_templates:
@@ -699,9 +670,7 @@ class AutoStrategyGenerator:
                 for template in relevant_templates:
                     for _ in range(num_strategies // len(relevant_templates)):
                         try:
-                            strategy = generator.generate_strategy(
-                                template, market_data, optimization_method
-                            )
+                            strategy = generator.generate_strategy(template, market_data, optimization_method)
                             generated_strategies.append(strategy)
 
                         except Exception as e:
@@ -733,9 +702,7 @@ class AutoStrategyGenerator:
             for strategy in strategies:
                 generator = self.generators.get(strategy.strategy_type)
                 if generator:
-                    optimized_strategy = generator.optimize_strategy(
-                        strategy, market_data, optimization_method
-                    )
+                    optimized_strategy = generator.optimize_strategy(strategy, market_data, optimization_method)
                     optimized_strategies.append(optimized_strategy)
                 else:
                     optimized_strategies.append(strategy)
@@ -775,9 +742,7 @@ class AutoStrategyGenerator:
                 is_diverse = True
 
                 for selected_strategy in selected:
-                    similarity = self._calculate_strategy_similarity(
-                        candidate, selected_strategy
-                    )
+                    similarity = self._calculate_strategy_similarity(candidate, selected_strategy)
 
                     if similarity > (1 - diversity_factor):
                         is_diverse = False
@@ -793,9 +758,7 @@ class AutoStrategyGenerator:
             logger.error(f"Failed to select best strategies: {e}")
             return strategies[:max_strategies]
 
-    def _calculate_strategy_similarity(
-        self, strategy1: GeneratedStrategy, strategy2: GeneratedStrategy
-    ) -> float:
+    def _calculate_strategy_similarity(self, strategy1: GeneratedStrategy, strategy2: GeneratedStrategy) -> float:
         """Calculate similarity between two strategies."""
         try:
             # Different strategy types are completely different
@@ -805,21 +768,17 @@ class AutoStrategyGenerator:
             similarity = 0.0
 
             # Parameter similarity (40% weight)
-            param_similarity = self._calculate_parameter_similarity(
-                strategy1.parameters, strategy2.parameters
-            )
+            param_similarity = self._calculate_parameter_similarity(strategy1.parameters, strategy2.parameters)
             similarity += 0.4 * param_similarity
 
             # Feature similarity (30% weight)
-            feature_similarity = len(
-                set(strategy1.features) & set(strategy2.features)
-            ) / max(len(set(strategy1.features) | set(strategy2.features)), 1)
+            feature_similarity = len(set(strategy1.features) & set(strategy2.features)) / max(
+                len(set(strategy1.features) | set(strategy2.features)), 1
+            )
             similarity += 0.3 * feature_similarity
 
             # Entry/exit condition similarity (30% weight)
-            entry_similarity = len(strategy1.entry_conditions) + len(
-                strategy2.entry_conditions
-            )
+            entry_similarity = len(strategy1.entry_conditions) + len(strategy2.entry_conditions)
             if entry_similarity > 0:
                 common_entry = len(
                     set([c.get("type") for c in strategy1.entry_conditions])
@@ -837,9 +796,7 @@ class AutoStrategyGenerator:
             logger.error(f"Failed to calculate strategy similarity: {e}")
             return 0.0
 
-    def _calculate_parameter_similarity(
-        self, params1: Dict[str, Any], params2: Dict[str, Any]
-    ) -> float:
+    def _calculate_parameter_similarity(self, params1: Dict[str, Any], params2: Dict[str, Any]) -> float:
         """Calculate parameter similarity."""
         try:
             common_keys = set(params1.keys()) & set(params2.keys())
@@ -894,12 +851,8 @@ class AutoStrategyGenerator:
             with open(file_path, "r") as f:
                 strategy_dict = json.load(f)
 
-            strategy_dict["created_at"] = datetime.fromisoformat(
-                strategy_dict["created_at"]
-            )
-            strategy_dict["strategy_type"] = StrategyType(
-                strategy_dict["strategy_type"]
-            )
+            strategy_dict["created_at"] = datetime.fromisoformat(strategy_dict["created_at"])
+            strategy_dict["strategy_type"] = StrategyType(strategy_dict["strategy_type"])
 
             return GeneratedStrategy(**strategy_dict)
 

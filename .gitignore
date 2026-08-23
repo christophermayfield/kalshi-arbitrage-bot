@@ -1,3 +1,37 @@
-data/sandbox_reports/
+# Local configuration and secrets
+config.yaml
+.env
+.env.*
+!.env.example
+
+# Runtime data
+data/
+!data/.gitkeep
+logs/
+!logs/.gitkeep
+*.db
+
+# Python
 __pycache__/
 *.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+
+# Test and tooling artifacts
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+bot_state.json
+
+# Sandbox reports (regenerated locally)
+data/sandbox_reports/

@@ -4,10 +4,11 @@ import asyncio
 import json
 import logging
 import pickle
-from typing import Any, Dict, List, Optional, Union, Tuple
-from datetime import datetime, timedelta, timezone
-import redis.asyncio as redis
 from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+import redis.asyncio as redis
 
 from src.utils.config import Config
 from src.utils.logging_utils import get_logger
@@ -120,9 +121,7 @@ class PerformanceCache:
             self.cache_stats["errors"] += 1
             return False
 
-    async def get_opportunities(
-        self, strategy: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
+    async def get_opportunities(self, strategy: Optional[str] = None) -> List[Dict[str, Any]]:
         """Get cached arbitrage opportunities."""
         if not self.redis_client:
             return []
@@ -144,9 +143,7 @@ class PerformanceCache:
             self.cache_stats["errors"] += 1
             return []
 
-    async def set_opportunities(
-        self, opportunities: List[Dict[str, Any]], strategy: Optional[str] = None
-    ) -> bool:
+    async def set_opportunities(self, opportunities: List[Dict[str, Any]], strategy: Optional[str] = None) -> bool:
         """Set arbitrage opportunities in cache."""
         if not self.redis_client:
             return False
@@ -320,15 +317,12 @@ class PerformanceCache:
                     "redis_info": {
                         "used_memory": info.get("used_memory", 0),
                         "connected_clients": info.get("connected_clients", 0),
-                        "total_commands_processed": info.get(
-                            "total_commands_processed", 0
-                        ),
+                        "total_commands_processed": info.get("total_commands_processed", 0),
                         "keyspace_hits": info.get("keyspace_hits", 0),
                         "keyspace_misses": info.get("keyspace_misses", 0),
                     },
                     "hit_rate": (
-                        self.cache_stats["hits"]
-                        / max(1, self.cache_stats["hits"] + self.cache_stats["misses"])
+                        self.cache_stats["hits"] / max(1, self.cache_stats["hits"] + self.cache_stats["misses"])
                     )
                     * 100,
                 }
@@ -350,9 +344,7 @@ class PerformanceCache:
             except Exception as e:
                 logger.error(f"Failed to warm cache for {market_id}: {e}")
 
-        logger.info(
-            f"Cache warming completed: {success_count}/{len(market_ids)} markets"
-        )
+        logger.info(f"Cache warming completed: {success_count}/{len(market_ids)} markets")
         return success_count == len(market_ids)
 
     async def cleanup_expired_data(self) -> int:
@@ -410,14 +402,11 @@ class PerformanceCache:
                     + self.cache_stats["dels"]
                 )
                 if total_ops > 0:
-                    health_status["error_rate"] = (
-                        self.cache_stats["errors"] / total_ops * 100
-                    )
+                    health_status["error_rate"] = self.cache_stats["errors"] / total_ops * 100
 
                 # Determine performance
                 hit_rate = (
-                    self.cache_stats["hits"]
-                    / max(1, self.cache_stats["hits"] + self.cache_stats["misses"])
+                    self.cache_stats["hits"] / max(1, self.cache_stats["hits"] + self.cache_stats["misses"])
                 ) * 100
 
                 if hit_rate > 80:

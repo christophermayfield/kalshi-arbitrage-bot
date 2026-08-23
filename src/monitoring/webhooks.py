@@ -1,8 +1,8 @@
 import json
-from typing import Any, Dict, Optional, List
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -57,7 +57,9 @@ class WebhookHandler:
     def register_custom(self, name: str, webhook_url: str, headers: Dict[str, str] = None) -> None:
         self.clients[f"custom_{name}"] = CustomWebhookClient(webhook_url, headers)
 
-    async def send(self, message: WebhookMessage, providers: List[WebhookProvider] = None) -> Dict[WebhookProvider, bool]:
+    async def send(
+        self, message: WebhookMessage, providers: List[WebhookProvider] = None
+    ) -> Dict[WebhookProvider, bool]:
         if providers is None:
             providers = list(self.clients.keys())
 
@@ -73,11 +75,7 @@ class WebhookHandler:
         return results
 
     async def send_opportunity_alert(
-        self,
-        opportunity_id: str,
-        profit_cents: int,
-        confidence: float,
-        market_id: str
+        self, opportunity_id: str, profit_cents: int, confidence: float, market_id: str
     ) -> Dict[WebhookProvider, bool]:
         message = WebhookMessage(
             title="Arbitrage Opportunity Detected",
@@ -87,18 +85,14 @@ class WebhookHandler:
                 "Opportunity ID": opportunity_id,
                 "Profit": f"${profit_cents / 100:.2f}",
                 "Confidence": f"{confidence:.1%}",
-                "Market": market_id
+                "Market": market_id,
             },
-            color="#10B981"
+            color="#10B981",
         )
         return await self.send(message)
 
     async def send_execution_alert(
-        self,
-        opportunity_id: str,
-        success: bool,
-        profit_cents: int,
-        error: Optional[str] = None
+        self, opportunity_id: str, success: bool, profit_cents: int, error: Optional[str] = None
     ) -> Dict[WebhookProvider, bool]:
         level = "success" if success else "error"
         color = "#10B981" if success else "#EF4444"
@@ -111,17 +105,14 @@ class WebhookHandler:
                 "Opportunity ID": opportunity_id,
                 "Result": "Success" if success else "Failed",
                 "Profit": f"${profit_cents / 100:.2f}" if profit_cents else "N/A",
-                "Error": error if error else "None"
+                "Error": error if error else "None",
             },
-            color=color
+            color=color,
         )
         return await self.send(message)
 
     async def send_error_alert(
-        self,
-        error_type: str,
-        error_message: str,
-        context: Optional[Dict[str, Any]] = None
+        self, error_type: str, error_message: str, context: Optional[Dict[str, Any]] = None
     ) -> Dict[WebhookProvider, bool]:
         message = WebhookMessage(
             title=f"Bot Error: {error_type}",
@@ -130,18 +121,14 @@ class WebhookHandler:
             fields={
                 "Error Type": error_type,
                 "Message": error_message,
-                "Context": json.dumps(context) if context else "N/A"
+                "Context": json.dumps(context) if context else "N/A",
             },
-            color="#EF4444"
+            color="#EF4444",
         )
         return await self.send(message)
 
     async def send_daily_summary(
-        self,
-        total_trades: int,
-        winning_trades: int,
-        total_profit: int,
-        current_balance: int
+        self, total_trades: int, winning_trades: int, total_profit: int, current_balance: int
     ) -> Dict[WebhookProvider, bool]:
         win_rate = (winning_trades / total_trades * 100) if total_trades > 0 else 0
 
@@ -154,9 +141,9 @@ class WebhookHandler:
                 "Winning Trades": str(winning_trades),
                 "Win Rate": f"{win_rate:.1f}%",
                 "Total Profit": f"${total_profit / 100:.2f}",
-                "Current Balance": f"${current_balance / 100:.2f}"
+                "Current Balance": f"${current_balance / 100:.2f}",
             },
-            color="#3B82F6"
+            color="#3B82F6",
         )
         return await self.send(message)
 
@@ -172,12 +159,9 @@ class SlackWebhookClient:
                     "color": message.color or "#6B7280",
                     "title": message.title,
                     "text": message.message,
-                    "fields": [
-                        {"title": k, "value": v, "short": True}
-                        for k, v in message.fields.items()
-                    ],
+                    "fields": [{"title": k, "value": v, "short": True} for k, v in message.fields.items()],
                     "footer": "Kalshi Arbitrage Bot",
-                    "ts": int(datetime.fromisoformat(message.timestamp).timestamp())
+                    "ts": int(datetime.fromisoformat(message.timestamp).timestamp()),
                 }
             ]
         }
@@ -192,23 +176,15 @@ class DiscordWebhookClient:
         self.webhook_url = webhook_url
 
     async def send(self, message: WebhookMessage) -> bool:
-        color_map = {
-            "info": 0x3B82F6,
-            "success": 0x10B981,
-            "warning": 0xF59E0B,
-            "error": 0xEF4444
-        }
+        color_map = {"info": 0x3B82F6, "success": 0x10B981, "warning": 0xF59E0B, "error": 0xEF4444}
         color = color_map.get(message.level, 0x6B7280)
 
         embed = {
             "title": message.title,
             "description": message.message,
             "color": color,
-            "fields": [
-                {"name": k, "value": v, "inline": True}
-                for k, v in message.fields.items()
-            ],
-            "timestamp": message.timestamp
+            "fields": [{"name": k, "value": v, "inline": True} for k, v in message.fields.items()],
+            "timestamp": message.timestamp,
         }
 
         payload = {"embeds": [embed]}
@@ -228,17 +204,10 @@ class TelegramWebhookClient:
         text = f"*{message.title}*\n\n{message.message}\n\n"
         text += "\n".join(f"*{k}*: {v}" for k, v in message.fields.items())
 
-        payload = {
-            "chat_id": self.chat_id,
-            "text": text,
-            "parse_mode": "Markdown"
-        }
+        payload = {"chat_id": self.chat_id, "text": text, "parse_mode": "Markdown"}
 
         async with httpx.AsyncClient() as client:
-            response = await client.post(
-                f"{self.api_url}/sendMessage",
-                json=payload
-            )
+            response = await client.post(f"{self.api_url}/sendMessage", json=payload)
             return response.status_code == 200
 
 
@@ -253,33 +222,26 @@ class CustomWebhookClient:
             "message": message.message,
             "level": message.level,
             "timestamp": message.timestamp,
-            "fields": message.fields
+            "fields": message.fields,
         }
 
         async with httpx.AsyncClient() as client:
-            response = await client.post(
-                self.webhook_url,
-                json=payload,
-                headers=self.headers
-            )
+            response = await client.post(self.webhook_url, json=payload, headers=self.headers)
             return response.status_code in (200, 201, 204)
 
 
 def create_webhook_handler_from_config(config: Dict[str, Any]) -> WebhookHandler:
     handler = WebhookHandler()
 
-    notifications = config.get('notifications', {})
+    notifications = config.get("notifications", {})
 
-    if notifications.get('slack', {}).get('webhook_url'):
-        handler.register_slack(notifications['slack']['webhook_url'])
+    if notifications.get("slack", {}).get("webhook_url"):
+        handler.register_slack(notifications["slack"]["webhook_url"])
 
-    if notifications.get('discord', {}).get('webhook_url'):
-        handler.register_discord(notifications['discord']['webhook_url'])
+    if notifications.get("discord", {}).get("webhook_url"):
+        handler.register_discord(notifications["discord"]["webhook_url"])
 
-    if notifications.get('telegram', {}).get('token') and notifications.get('telegram', {}).get('chat_id'):
-        handler.register_telegram(
-            notifications['telegram']['token'],
-            notifications['telegram']['chat_id']
-        )
+    if notifications.get("telegram", {}).get("token") and notifications.get("telegram", {}).get("chat_id"):
+        handler.register_telegram(notifications["telegram"]["token"], notifications["telegram"]["chat_id"])
 
     return handler

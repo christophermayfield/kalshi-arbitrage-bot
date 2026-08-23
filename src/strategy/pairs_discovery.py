@@ -3,11 +3,12 @@ Auto Pairs Discovery - Automatically find correlated markets for pairs trading.
 """
 
 import asyncio
-import numpy as np
-from typing import Dict, List, Tuple, Optional, Any
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from collections import defaultdict
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
 
 from src.utils.logging_utils import get_logger
 
@@ -41,9 +42,7 @@ class PairsDiscovery:
         """Add a price observation for a market."""
         self._price_history[market_id].append(price)
         if len(self._price_history[market_id]) > self.lookback_period:
-            self._price_history[market_id] = self._price_history[market_id][
-                -self.lookback_period :
-            ]
+            self._price_history[market_id] = self._price_history[market_id][-self.lookback_period :]
 
     def discover_pairs(self, market_ids: List[str]) -> List[MarketPair]:
         """Discover correlated market pairs."""
@@ -122,10 +121,7 @@ class PairsDiscovery:
 
     def get_spread(self, pair: MarketPair) -> Optional[float]:
         """Calculate the current spread between a pair."""
-        if (
-            pair.market_id_1 not in self._price_history
-            or pair.market_id_2 not in self._price_history
-        ):
+        if pair.market_id_1 not in self._price_history or pair.market_id_2 not in self._price_history:
             return None
 
         prices1 = self._price_history[pair.market_id_1]
@@ -142,10 +138,7 @@ class PairsDiscovery:
 
     def get_z_score(self, pair: MarketPair, window: int = 20) -> Optional[float]:
         """Calculate the z-score of the spread."""
-        if (
-            pair.market_id_1 not in self._price_history
-            or pair.market_id_2 not in self._price_history
-        ):
+        if pair.market_id_1 not in self._price_history or pair.market_id_2 not in self._price_history:
             return None
 
         prices1 = np.array(self._price_history[pair.market_id_1][-window:])

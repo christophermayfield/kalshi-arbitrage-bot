@@ -3,29 +3,30 @@ Advanced Backtesting & Parameter Optimization Framework
 Professional-grade backtesting with walk-forward analysis, Monte Carlo simulation, and robust optimization
 """
 
-from typing import Dict, List, Any, Optional, Tuple, Union, Callable
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from enum import Enum
-import numpy as np
-import pandas as pd
-from scipy import stats, optimize
-from sklearn.model_selection import TimeSeriesSplit, ParameterGrid
-from sklearn.metrics import mean_squared_error, mean_absolute_error
 import asyncio
 import json
 import pickle
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import warnings
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+
+import numpy as np
+import pandas as pd
+from scipy import optimize, stats
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+from sklearn.model_selection import ParameterGrid, TimeSeriesSplit
 
 warnings.filterwarnings("ignore")
 
-from src.utils.logging_utils import get_logger
-from src.utils.config import Config
 from src.core.arbitrage import ArbitrageOpportunity, ArbitrageType
-from src.core.orderbook import OrderBook
+from src.core.orderbook import OrderBook, OrderBookLevel
 from src.core.portfolio import PortfolioManager
 from src.execution.trading import TradingExecutor
+from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("backtesting")
 
@@ -164,9 +165,7 @@ class MarketDataSimulator:
 
         # Filter by date range
         data["timestamp"] = pd.to_datetime(data["timestamp"])
-        mask = (data["timestamp"] >= self.config.start_date) & (
-            data["timestamp"] <= self.config.end_date
-        )
+        mask = (data["timestamp"] >= self.config.start_date) & (data["timestamp"] <= self.config.end_date)
         filtered_data = data[mask].copy()
 
         self.market_data[market_id] = filtered_data
@@ -277,9 +276,7 @@ class BacktestEngine:
             if mode == BacktestMode.VECTORIZED:
                 results = await self._run_vectorized_backtest(strategy_func, parameters)
             elif mode == BacktestMode.EVENT_DRIVEN:
-                results = await self._run_event_driven_backtest(
-                    strategy_func, parameters
-                )
+                results = await self._run_event_driven_backtest(strategy_func, parameters)
             else:  # HYBRID
                 results = await self._run_hybrid_backtest(strategy_func, parameters)
 
@@ -302,9 +299,7 @@ class BacktestEngine:
         self.current_cash = self.config.initial_capital
         self.portfolio.set_balance(self.config.initial_capital)
 
-    async def _run_vectorized_backtest(
-        self, strategy_func: Callable, parameters: Dict[str, Any]
-    ) -> BacktestResults:
+    async def _run_vectorized_backtest(self, strategy_func: Callable, parameters: Dict[str, Any]) -> BacktestResults:
         """Run fast vectorized backtest"""
         results = BacktestResults()
 
@@ -341,9 +336,7 @@ class BacktestEngine:
 
         return results
 
-    async def _run_event_driven_backtest(
-        self, strategy_func: Callable, parameters: Dict[str, Any]
-    ) -> BacktestResults:
+    async def _run_event_driven_backtest(self, strategy_func: Callable, parameters: Dict[str, Any]) -> BacktestResults:
         """Run realistic event-driven backtest"""
         results = BacktestResults()
 
@@ -363,9 +356,7 @@ class BacktestEngine:
 
         return results
 
-    async def _run_hybrid_backtest(
-        self, strategy_func: Callable, parameters: Dict[str, Any]
-    ) -> BacktestResults:
+    async def _run_hybrid_backtest(self, strategy_func: Callable, parameters: Dict[str, Any]) -> BacktestResults:
         """Run hybrid backtest combining vectorized and event-driven"""
         # Use event-driven for accuracy, but optimize with vectorized calculations
         return await self._run_event_driven_backtest(strategy_func, parameters)
@@ -391,9 +382,7 @@ class BacktestEngine:
 
         return events
 
-    async def _process_event(
-        self, event: Dict[str, Any], strategy_func: Callable, parameters: Dict[str, Any]
-    ) -> None:
+    async def _process_event(self, event: Dict[str, Any], strategy_func: Callable, parameters: Dict[str, Any]) -> None:
         """Process individual event"""
         if event["type"] == "market_data":
             # Get current market state
@@ -406,9 +395,7 @@ class BacktestEngine:
             for signal in signals:
                 await self._process_signal_event_driven(signal, event["timestamp"])
 
-    async def _process_signal_vectorized(
-        self, signal: Dict[str, Any], timestamp: datetime
-    ) -> None:
+    async def _process_signal_vectorized(self, signal: Dict[str, Any], timestamp: datetime) -> None:
         """Process trading signal in vectorized mode"""
         # Simplified processing for vectorized mode
         market_id = signal.get("market_id")
@@ -418,9 +405,7 @@ class BacktestEngine:
         if action and quantity > 0:
             await self._execute_trade(market_id, action, quantity, timestamp)
 
-    async def _process_signal_event_driven(
-        self, signal: Dict[str, Any], timestamp: datetime
-    ) -> None:
+    async def _process_signal_event_driven(self, signal: Dict[str, Any], timestamp: datetime) -> None:
         """Process trading signal in event-driven mode"""
         market_id = signal.get("market_id")
         action = signal.get("action")
@@ -430,13 +415,9 @@ class BacktestEngine:
             # Get realistic orderbook
             orderbook = self.simulator.get_orderbook(market_id, timestamp)
             if orderbook:
-                await self._execute_trade_with_slippage(
-                    market_id, action, quantity, timestamp, orderbook
-                )
+                await self._execute_trade_with_slippage(market_id, action, quantity, timestamp, orderbook)
 
-    async def _execute_trade(
-        self, market_id: str, action: str, quantity: int, timestamp: datetime
-    ) -> None:
+    async def _execute_trade(self, market_id: str, action: str, quantity: int, timestamp: datetime) -> None:
         """Execute trade without slippage (vectorized mode)"""
         # Get price from market data
         data = self.simulator.market_data[market_id]
@@ -563,9 +544,7 @@ class BacktestEngine:
 
         return total_value
 
-    def _calculate_comprehensive_metrics(
-        self, results: BacktestResults
-    ) -> BacktestResults:
+    def _calculate_comprehensive_metrics(self, results: BacktestResults) -> BacktestResults:
         """Calculate comprehensive performance metrics"""
         if not results.equity_curve:
             return results
@@ -586,18 +565,14 @@ class BacktestEngine:
 
         # Risk-adjusted metrics
         if results.volatility > 0:
-            results.sharpe_ratio = (
-                results.annualized_return - self.config.risk_free_rate
-            ) / results.volatility
+            results.sharpe_ratio = (results.annualized_return - self.config.risk_free_rate) / results.volatility
 
         # Sortino ratio (downside deviation)
         downside_returns = returns[returns < 0]
         if len(downside_returns) > 0:
             downside_std = downside_returns.std() * np.sqrt(365)
             if downside_std > 0:
-                results.sortino_ratio = (
-                    results.annualized_return - self.config.risk_free_rate
-                ) / downside_std
+                results.sortino_ratio = (results.annualized_return - self.config.risk_free_rate) / downside_std
 
         # Maximum drawdown
         rolling_max = equity_series.expanding().max()
@@ -618,13 +593,9 @@ class BacktestEngine:
                 if i > 0:  # Need previous trade to calculate P&L
                     # Simplified P&L calculation
                     if trade.action in ["sell", "short"]:
-                        pnl = (
-                            trade.price - results.trades[i - 1].price
-                        ) * trade.quantity
+                        pnl = (trade.price - results.trades[i - 1].price) * trade.quantity
                     else:
-                        pnl = (
-                            trade.price - results.trades[i - 1].price
-                        ) * trade.quantity
+                        pnl = (trade.price - results.trades[i - 1].price) * trade.quantity
                     trade.pnl = pnl
                     trade_pnls.append(pnl)
 
@@ -651,9 +622,7 @@ class BacktestEngine:
             # Conditional VaR
             var_95_threshold = results.var_95
             tail_returns = returns[returns <= var_95_threshold]
-            results.cvar_95 = (
-                tail_returns.mean() if len(tail_returns) > 0 else var_95_threshold
-            )
+            results.cvar_95 = tail_returns.mean() if len(tail_returns) > 0 else var_95_threshold
 
         # Store daily returns
         results.daily_returns = list(zip(timestamps[1:], returns.tolist()))
@@ -707,9 +676,7 @@ class ParameterOptimizer:
             else:
                 raise ValueError(f"Optimization method {method} not yet implemented")
 
-            logger.info(
-                f"Optimization completed. Best {objective}: {getattr(best_results, objective):.4f}"
-            )
+            logger.info(f"Optimization completed. Best {objective}: {getattr(best_results, objective):.4f}")
             return best_params, best_results
 
         except Exception as e:
@@ -753,9 +720,7 @@ class ParameterOptimizer:
             # Collect results
             for params, future in futures:
                 try:
-                    cv_score, cv_results = future.result(
-                        timeout=300
-                    )  # 5 minute timeout
+                    cv_score, cv_results = future.result(timeout=300)  # 5 minute timeout
 
                     if cv_score > best_score:
                         best_score = cv_score
@@ -783,9 +748,7 @@ class ParameterOptimizer:
         from sklearn.model_selection import ParameterSampler
 
         # Generate random parameter combinations
-        param_combinations = list(
-            ParameterSampler(parameter_grid, n_iter=n_iter, random_state=42)
-        )
+        param_combinations = list(ParameterSampler(parameter_grid, n_iter=n_iter, random_state=42))
 
         logger.info(f"Testing {len(param_combinations)} random parameter combinations")
 
@@ -835,7 +798,7 @@ class ParameterOptimizer:
         """Bayesian optimization using Gaussian Process"""
         try:
             from skopt import gp_minimize
-            from skopt.space import Real, Integer, Categorical
+            from skopt.space import Categorical, Integer, Real
             from skopt.utils import use_named_args
 
             # Define search space
@@ -847,15 +810,9 @@ class ParameterOptimizer:
 
                 if all(isinstance(v, (int, float)) for v in param_values):
                     if isinstance(param_values[0], int):
-                        dimensions.append(
-                            Integer(
-                                min(param_values), max(param_values), name=param_name
-                            )
-                        )
+                        dimensions.append(Integer(min(param_values), max(param_values), name=param_name))
                     else:
-                        dimensions.append(
-                            Real(min(param_values), max(param_values), name=param_name)
-                        )
+                        dimensions.append(Real(min(param_values), max(param_values), name=param_name))
                 else:
                     dimensions.append(Categorical(param_values, name=param_name))
 
@@ -863,9 +820,7 @@ class ParameterOptimizer:
             def objective_function(**params):
                 """Objective function for Bayesian optimization"""
                 try:
-                    cv_score, _ = self._evaluate_parameters_cv(
-                        strategy_func, params, market_data, objective, cv_folds
-                    )
+                    cv_score, _ = self._evaluate_parameters_cv(strategy_func, params, market_data, objective, cv_folds)
                     return -cv_score  # Minimize negative score
                 except Exception:
                     return 1e6  # Large penalty for failed evaluations
@@ -883,9 +838,7 @@ class ParameterOptimizer:
             best_params = dict(zip(param_names, result.x))
 
             # Evaluate best parameters
-            _, best_results = self._evaluate_parameters_cv(
-                strategy_func, best_params, market_data, objective, cv_folds
-            )
+            _, best_results = self._evaluate_parameters_cv(strategy_func, best_params, market_data, objective, cv_folds)
 
             return best_params, best_results
 
@@ -961,9 +914,7 @@ class ParameterOptimizer:
             # Return average score and best results
             avg_score = np.mean(scores) if scores else 0
             best_results = (
-                max(all_results, key=lambda r: getattr(r, objective, 0))
-                if all_results
-                else BacktestResults()
+                max(all_results, key=lambda r: getattr(r, objective, 0)) if all_results else BacktestResults()
             )
 
             return avg_score, best_results
@@ -1000,9 +951,7 @@ class WalkForwardAnalyzer:
             sorted_dates = sorted(all_dates)
 
             # Create walk-forward windows
-            windows = self._create_walk_forward_windows(
-                sorted_dates, train_period_months, test_period_months
-            )
+            windows = self._create_walk_forward_windows(sorted_dates, train_period_months, test_period_months)
 
             results = []
 
@@ -1087,21 +1036,15 @@ class WalkForwardAnalyzer:
         test_data = {}
 
         for market_id, data in market_data.items():
-            train_mask = (data["timestamp"] >= train_start) & (
-                data["timestamp"] <= train_end
-            )
-            test_mask = (data["timestamp"] >= test_start) & (
-                data["timestamp"] <= test_end
-            )
+            train_mask = (data["timestamp"] >= train_start) & (data["timestamp"] <= train_end)
+            test_mask = (data["timestamp"] >= test_start) & (data["timestamp"] <= test_end)
 
             train_data[market_id] = data[train_mask]
             test_data[market_id] = data[test_mask]
 
         return train_data, test_data
 
-    def _analyze_walk_forward_results(
-        self, results: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
+    def _analyze_walk_forward_results(self, results: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Analyze walk-forward results"""
         if not results:
             return {}
@@ -1124,10 +1067,8 @@ class WalkForwardAnalyzer:
                 "win_rate": len([r for r in returns if r > 0]) / len(returns),
             },
             "stability": {
-                "return_stability": 1
-                - (np.std(returns) / max(0.001, np.abs(np.mean(returns)))),
-                "sharpe_stability": 1
-                - (np.std(sharpes) / max(0.001, np.abs(np.mean(sharpes)))),
+                "return_stability": 1 - (np.std(returns) / max(0.001, np.abs(np.mean(returns)))),
+                "sharpe_stability": 1 - (np.std(sharpes) / max(0.001, np.abs(np.mean(sharpes)))),
                 "parameter_stability": self._calculate_parameter_stability(results),
             },
             "detailed_results": results,
@@ -1198,9 +1139,7 @@ async def run_comprehensive_backtest(
     engine = BacktestEngine(config)
 
     # Run backtest
-    results = await engine.run_backtest(
-        strategy_func, parameters, market_data, BacktestMode.EVENT_DRIVEN
-    )
+    results = await engine.run_backtest(strategy_func, parameters, market_data, BacktestMode.EVENT_DRIVEN)
 
     return results
 
@@ -1224,9 +1163,7 @@ class AdvancedBacktester:
         mode: BacktestMode = BacktestMode.EVENT_DRIVEN,
     ) -> BacktestResults:
         """Run a backtest with the given strategy and parameters."""
-        return await self.backtest_engine.run_backtest(
-            strategy_func, parameters, market_data, mode
-        )
+        return await self.backtest_engine.run_backtest(strategy_func, parameters, market_data, mode)
 
     async def optimize_parameters(
         self,

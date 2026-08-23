@@ -1,24 +1,25 @@
 """RESTful API endpoints for arbitrage bot external access."""
 
-from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks, Query
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
-from typing import Dict, List, Optional, Any
+import asyncio
+import json
+import logging
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-import asyncio
-import logging
-import json
-import pandas as pd
 from io import StringIO
+from typing import Any, Dict, List, Optional
 
+import pandas as pd
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
+
+from src.analytics.correlation_analysis import CorrelationAnalyzer
+from src.analytics.risk_metrics import RiskAnalyzer
+from src.backtesting.advanced_backtesting import AdvancedBacktester
 from src.utils.config import Config
 from src.utils.logging_utils import get_logger
-from src.analytics.risk_metrics import RiskAnalyzer
-from src.analytics.correlation_analysis import CorrelationAnalyzer
-from src.backtesting.advanced_backtesting import AdvancedBacktester
 
 
 # Stub classes for missing imports - will be implemented later
@@ -146,8 +147,9 @@ app.add_middleware(
 
 
 # Add static file serving for dashboard
-from fastapi.staticfiles import StaticFiles
 import os
+
+from fastapi.staticfiles import StaticFiles
 
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 if os.path.exists(static_dir):
@@ -166,10 +168,9 @@ async def serve_dashboard():
     return {"message": "Dashboard not found"}
 
 
-from fastapi import Request
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
-from typing import Dict
+
+from fastapi import Request
 
 _rate_limit_store: Dict[str, list] = defaultdict(list)
 _RATE_LIMIT = 100  # requests per minute
@@ -183,9 +184,7 @@ async def rate_limit_middleware(request: Request, call_next):
 
     # Clean old entries
     _rate_limit_store[client_ip] = [
-        t
-        for t in _rate_limit_store[client_ip]
-        if now - t < timedelta(seconds=_RATE_WINDOW)
+        t for t in _rate_limit_store[client_ip] if now - t < timedelta(seconds=_RATE_WINDOW)
     ]
 
     # Check rate limit
@@ -370,9 +369,7 @@ async def get_bot_status(token: str = Depends(verify_token)):
 
 
 @app.post("/api/v2/bot/shutdown")
-async def shutdown_bot(
-    background_tasks: BackgroundTasks, token: str = Depends(verify_token)
-):
+async def shutdown_bot(background_tasks: BackgroundTasks, token: str = Depends(verify_token)):
     """Gracefully shutdown the bot."""
     try:
         background_tasks.add_task(graceful_shutdown)
@@ -429,9 +426,7 @@ async def list_strategies(token: str = Depends(verify_token)):
 
 
 @app.post("/api/v2/strategies/{strategy_name}/toggle")
-async def toggle_strategy(
-    strategy_name: str, enabled: bool, token: str = Depends(verify_token)
-):
+async def toggle_strategy(strategy_name: str, enabled: bool, token: str = Depends(verify_token)):
     """Enable/disable a specific strategy."""
     try:
         config = Config()
@@ -453,9 +448,7 @@ async def toggle_strategy(
 
 
 @app.post("/api/v2/strategies/{strategy_name}/config")
-async def update_strategy_config(
-    strategy_name: str, config_data: Dict[str, Any], token: str = Depends(verify_token)
-):
+async def update_strategy_config(strategy_name: str, config_data: Dict[str, Any], token: str = Depends(verify_token)):
     """Update strategy configuration."""
     try:
         config = Config()
@@ -549,9 +542,7 @@ async def download_backtest_results(task_id: str, token: str = Depends(verify_to
         return StreamingResponse(
             StringIO(csv_data),
             media_type="text/csv",
-            headers={
-                "Content-Disposition": f"attachment; filename=backtest_{task_id}.csv"
-            },
+            headers={"Content-Disposition": f"attachment; filename=backtest_{task_id}.csv"},
         )
 
     except Exception as e:
@@ -969,9 +960,7 @@ async def get_rolling_metrics(
 
 @app.post("/api/v2/risk/returns")
 async def add_return_observation(
-    return_pct: float = Query(
-        ..., description="Return as percentage (e.g., 0.01 for 1%)"
-    ),
+    return_pct: float = Query(..., description="Return as percentage (e.g., 0.01 for 1%)"),
     token: str = Depends(verify_token),
 ):
     """Add a return observation for risk calculations."""
@@ -1119,9 +1108,7 @@ async def get_paper_stats(token: str = Depends(verify_token)):
 
 @app.post("/api/v2/paper/reset")
 async def reset_paper_trading(
-    initial_balance: Optional[int] = Query(
-        None, description="New initial balance in cents"
-    ),
+    initial_balance: Optional[int] = Query(None, description="New initial balance in cents"),
     token: str = Depends(verify_token),
 ):
     """Reset paper trading simulator."""
@@ -1301,9 +1288,7 @@ async def export_journal(
                 "tags",
                 "created_at",
             ]
-            writer = csv.DictWriter(
-                output, fieldnames=fieldnames, extrasaction="ignore"
-            )
+            writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
             writer.writeheader()
             for entry in _journal_entries:
                 entry_copy = entry.copy()
@@ -1358,9 +1343,7 @@ async def export_orders(
                 "created_at",
                 "filled_at",
             ]
-            writer = csv.DictWriter(
-                output, fieldnames=fieldnames, extrasaction="ignore"
-            )
+            writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
             writer.writeheader()
             for order in orders:
                 order_copy = order.copy()
@@ -1404,9 +1387,7 @@ async def get_notifications(
 
         return {
             "notifications": notifications,
-            "unread_count": len(
-                [n for n in _notifications if not n.get("read", False)]
-            ),
+            "unread_count": len([n for n in _notifications if not n.get("read", False)]),
         }
     except Exception as e:
         logger.error(f"Failed to get notifications: {e}")
@@ -1548,15 +1529,9 @@ async def get_orderbooks_dashboard(
                     "spread": ob.get_spread(),
                     "spread_percent": ob.get_spread_percent(),
                     "liquidity_score": ob.get_liquidity_score(),
-                    "bid_depth": [
-                        {"price": l.price, "size": l.count} for l in ob.bids[:5]
-                    ],
-                    "ask_depth": [
-                        {"price": l.price, "size": l.count} for l in ob.asks[:5]
-                    ],
-                    "last_update": ob.last_update.isoformat()
-                    if ob.last_update
-                    else None,
+                    "bid_depth": [{"price": l.price, "size": l.count} for l in ob.bids[:5]],
+                    "ask_depth": [{"price": l.price, "size": l.count} for l in ob.asks[:5]],
+                    "last_update": ob.last_update.isoformat() if ob.last_update else None,
                 }
             )
 
@@ -1606,21 +1581,6 @@ async def get_dashboard_summary():
         logger.error(f"Failed to get dashboard summary: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
-        # Add stats
-        health["stats"] = {
-            "executed_count": bot.executed_count,
-            "subscribed_markets": len(bot.subscribed_markets),
-            "orderbooks_count": len(bot.orderbooks),
-        }
-
-        return health
-    except Exception as e:
-        logger.error(f"Failed to get health status: {e}")
-        return {
-            "status": "error",
-            "error": str(e),
-        }
-
 
 @app.get("/api/v2/health/live", tags=["Health"])
 async def liveness_check():
@@ -1665,9 +1625,7 @@ async def create_ml_model(
 
         # Queue training in background
         task_id = f"ml_training_{datetime.now(timezone.utc).timestamp()}"
-        background_tasks.add_task(
-            execute_ml_training, task_id, model_id, request.dict()
-        )
+        background_tasks.add_task(execute_ml_training, task_id, model_id, request.dict())
 
         return {
             "model_id": model_id,
@@ -1712,9 +1670,7 @@ async def get_ml_model(model_id: str, token: str = Depends(verify_token)):
 
 
 @app.post("/api/v2/ml/models/{model_id}/deploy")
-async def deploy_ml_model(
-    model_id: str, background_tasks: BackgroundTasks, token: str = Depends(verify_token)
-):
+async def deploy_ml_model(model_id: str, background_tasks: BackgroundTasks, token: str = Depends(verify_token)):
     """Deploy ML model to production."""
     try:
         pipeline = MLPipeline()
@@ -1780,9 +1736,7 @@ async def get_arbitrage_opportunities(token: str = Depends(verify_token)):
 
 
 # Helper functions
-async def execute_backtest(
-    task_id: str, backtester: AdvancedBacktester, request: Dict[str, Any]
-):
+async def execute_backtest(task_id: str, backtester: AdvancedBacktester, request: Dict[str, Any]):
     """Execute backtest in background."""
     try:
         # Execute backtest
@@ -1837,10 +1791,9 @@ async def graceful_shutdown():
 
 
 # WebSocket support for real-time updates
+from typing import Any, Dict, List
+
 from fastapi import WebSocket, WebSocketDisconnect
-from typing import List, Dict, Any
-import json
-import asyncio
 
 
 class ConnectionManager:
@@ -1859,16 +1812,12 @@ class ConnectionManager:
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
         self.active_connections.append(websocket)
-        logger.info(
-            f"WebSocket client connected. Total: {len(self.active_connections)}"
-        )
+        logger.info(f"WebSocket client connected. Total: {len(self.active_connections)}")
 
     def disconnect(self, websocket: WebSocket):
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
-        logger.info(
-            f"WebSocket client disconnected. Total: {len(self.active_connections)}"
-        )
+        logger.info(f"WebSocket client disconnected. Total: {len(self.active_connections)}")
 
     async def send_personal_message(self, message: dict, websocket: WebSocket):
         try:
@@ -1900,10 +1849,7 @@ class ConnectionManager:
 
     def unsubscribe(self, websocket: WebSocket, channels: List[str]):
         for channel in channels:
-            if (
-                channel in self.subscriptions
-                and websocket in self.subscriptions[channel]
-            ):
+            if channel in self.subscriptions and websocket in self.subscriptions[channel]:
                 self.subscriptions[channel].remove(websocket)
 
 
@@ -1926,16 +1872,12 @@ async def websocket_endpoint(websocket: WebSocket):
                 if message.get("type") == "subscribe":
                     channels = message.get("channels", [])
                     ws_manager.subscribe(websocket, channels)
-                    await ws_manager.send_personal_message(
-                        {"type": "subscribed", "channels": channels}, websocket
-                    )
+                    await ws_manager.send_personal_message({"type": "subscribed", "channels": channels}, websocket)
 
                 elif message.get("type") == "unsubscribe":
                     channels = message.get("channels", [])
                     ws_manager.unsubscribe(websocket, channels)
-                    await ws_manager.send_personal_message(
-                        {"type": "unsubscribed", "channels": channels}, websocket
-                    )
+                    await ws_manager.send_personal_message({"type": "unsubscribed", "channels": channels}, websocket)
 
                 elif message.get("type") == "ping":
                     await ws_manager.send_personal_message(
@@ -2072,9 +2014,7 @@ async def stop_arbitrage_detection(token: str = Depends(verify_token)):
 
 
 @app.get("/api/v2/arbitrage/opportunities")
-async def get_arbitrage_opportunities(
-    limit: int = 20, token: str = Depends(verify_token)
-):
+async def get_arbitrage_opportunities(limit: int = 20, token: str = Depends(verify_token)):
     """Get recent arbitrage opportunities."""
     return {
         "opportunities": _arbitrage_opportunities[-limit:],
@@ -2087,9 +2027,7 @@ async def get_arbitrage_opportunities(
 
 
 @app.get("/api/v2/markets")
-async def get_markets(
-    status: Optional[str] = "open", limit: int = 50, token: str = Depends(verify_token)
-):
+async def get_markets(status: Optional[str] = "open", limit: int = 50, token: str = Depends(verify_token)):
     """Get list of available markets."""
     try:
         from src.main import bot
@@ -2133,9 +2071,7 @@ async def get_live_markets(limit: int = 50, token: str = Depends(verify_token)):
                         "spread_percent": orderbook.get_spread_percent(),
                         "bid_depth": sum(l.count for l in orderbook.bids[:5]),
                         "ask_depth": sum(l.count for l in orderbook.asks[:5]),
-                        "last_update": orderbook.last_update.isoformat()
-                        if orderbook.last_update
-                        else None,
+                        "last_update": orderbook.last_update.isoformat() if orderbook.last_update else None,
                     }
                 )
 
@@ -2159,14 +2095,8 @@ async def get_market_orderbook(market_id: str, token: str = Depends(verify_token
             orderbook = bot.orderbooks[market_id]
             return {
                 "market_id": market_id,
-                "bids": [
-                    {"price": b.price, "count": b.count, "total": b.total}
-                    for b in orderbook.bids[:10]
-                ],
-                "asks": [
-                    {"price": a.price, "count": a.count, "total": a.total}
-                    for a in orderbook.asks[:10]
-                ],
+                "bids": [{"price": b.price, "count": b.count, "total": b.total} for b in orderbook.bids[:10]],
+                "asks": [{"price": a.price, "count": a.count, "total": a.total} for a in orderbook.asks[:10]],
                 "mid_price": orderbook.get_mid_price(),
                 "spread": orderbook.get_spread(),
                 "spread_percent": orderbook.get_spread_percent(),
@@ -2241,14 +2171,10 @@ async def place_order(order: ExchangeOrderRequest, token: str = Depends(verify_t
     order_value = order.quantity * order.price
 
     if order.quantity > _exchange_config["max_position_size"]:
-        raise HTTPException(
-            status_code=400, detail="Quantity exceeds max position size"
-        )
+        raise HTTPException(status_code=400, detail="Quantity exceeds max position size")
 
     if order_value > _exchange_config["max_order_value"]:
-        raise HTTPException(
-            status_code=400, detail="Order value exceeds max order value"
-        )
+        raise HTTPException(status_code=400, detail="Order value exceeds max order value")
 
     if _trade_stats["daily_pnl"] <= -_exchange_config["max_daily_loss"]:
         raise HTTPException(status_code=400, detail="Daily loss limit reached")
@@ -2276,9 +2202,7 @@ async def place_order(order: ExchangeOrderRequest, token: str = Depends(verify_t
 
 
 @app.get("/api/v2/exchange/orders")
-async def get_orders(
-    status: Optional[str] = None, limit: int = 50, token: str = Depends(verify_token)
-):
+async def get_orders(status: Optional[str] = None, limit: int = 50, token: str = Depends(verify_token)):
     """Get order history."""
     return {
         "orders": [],
@@ -2338,8 +2262,8 @@ async def set_paper_mode(enabled: bool, token: str = Depends(verify_token)):
 
 
 # ==================== AUTO-TRADING MODE ====================
-import sqlite3
 import os
+import sqlite3
 
 _auto_trading_config = {
     "enabled": False,
@@ -2374,9 +2298,7 @@ async def get_auto_trading_status(token: str = Depends(verify_token)):
 
 
 @app.post("/api/v2/auto-trading/enable")
-async def enable_auto_trading(
-    config: AutoTradingConfig, token: str = Depends(verify_token)
-):
+async def enable_auto_trading(config: AutoTradingConfig, token: str = Depends(verify_token)):
     """Enable auto-trading mode."""
     _auto_trading_config.update(config.dict())
     _auto_trading_config["enabled"] = True
@@ -2425,9 +2347,7 @@ async def disable_auto_trading(token: str = Depends(verify_token)):
 
 
 @app.put("/api/v2/auto-trading/config")
-async def update_auto_trading_config(
-    config: AutoTradingConfig, token: str = Depends(verify_token)
-):
+async def update_auto_trading_config(config: AutoTradingConfig, token: str = Depends(verify_token)):
     """Update auto-trading configuration."""
     _auto_trading_config.update(config.dict())
 
@@ -2450,9 +2370,7 @@ class PositionSizeRequest(BaseModel):
 
 
 @app.post("/api/v2/position-sizing/calculate")
-async def calculate_position_size(
-    request: PositionSizeRequest, token: str = Depends(verify_token)
-):
+async def calculate_position_size(request: PositionSizeRequest, token: str = Depends(verify_token)):
     """Calculate optimal position size using Kelly Criterion."""
     win_rate = request.win_rate
     win_loss_ratio = request.avg_win / request.avg_loss if request.avg_loss > 0 else 0
@@ -2526,9 +2444,7 @@ async def list_spread_alerts(token: str = Depends(verify_token)):
 
 
 @app.post("/api/v2/spread-alerts")
-async def create_spread_alert(
-    alert: SpreadAlertRequest, token: str = Depends(verify_token)
-):
+async def create_spread_alert(alert: SpreadAlertRequest, token: str = Depends(verify_token)):
     """Create a new spread alert."""
     global _spread_alert_id
 
@@ -2549,9 +2465,7 @@ async def create_spread_alert(
 
 
 @app.put("/api/v2/spread-alerts/{alert_id}")
-async def update_spread_alert(
-    alert_id: int, alert: SpreadAlertRequest, token: str = Depends(verify_token)
-):
+async def update_spread_alert(alert_id: int, alert: SpreadAlertRequest, token: str = Depends(verify_token)):
     """Update a spread alert."""
     for a in _spread_alerts:
         if a["id"] == alert_id:
@@ -2643,9 +2557,7 @@ class QuickTradeRequest(BaseModel):
 
 
 @app.post("/api/v2/one-click/trade")
-async def execute_quick_trade(
-    trade: QuickTradeRequest, token: str = Depends(verify_token)
-):
+async def execute_quick_trade(trade: QuickTradeRequest, token: str = Depends(verify_token)):
     """Execute a one-click trade."""
     if not _quick_trades_enabled:
         raise HTTPException(
@@ -2655,13 +2567,9 @@ async def execute_quick_trade(
 
     quantity = trade.quantity
 
-    if trade.use_kelly_sizing and all(
-        [trade.account_balance, trade.win_rate, trade.avg_win, trade.avg_loss]
-    ):
+    if trade.use_kelly_sizing and all([trade.account_balance, trade.win_rate, trade.avg_win, trade.avg_loss]):
         win_loss_ratio = trade.avg_win / trade.avg_loss if trade.avg_loss > 0 else 0
-        kelly_percent = (
-            trade.win_rate * win_loss_ratio - (1 - trade.win_rate)
-        ) / win_loss_ratio
+        kelly_percent = (trade.win_rate * win_loss_ratio - (1 - trade.win_rate)) / win_loss_ratio
         kelly_percent = max(0, min(kelly_percent * 0.25, 1))
         quantity = int(trade.account_balance * kelly_percent / 100)
 
@@ -2799,9 +2707,7 @@ async def get_database_stats(token: str = Depends(verify_token)):
 
 
 @app.post("/api/v2/db/trades")
-async def save_trade_to_db(
-    trade_data: Dict[str, Any], token: str = Depends(verify_token)
-):
+async def save_trade_to_db(trade_data: Dict[str, Any], token: str = Depends(verify_token)):
     """Save a trade to the database."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -2832,16 +2738,12 @@ async def save_trade_to_db(
 
 
 @app.get("/api/v2/db/trades")
-async def get_trades_from_db(
-    limit: int = 100, offset: int = 0, token: str = Depends(verify_token)
-):
+async def get_trades_from_db(limit: int = 100, offset: int = 0, token: str = Depends(verify_token)):
     """Get trades from database."""
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    cursor.execute(
-        "SELECT * FROM trades ORDER BY timestamp DESC LIMIT ? OFFSET ?", (limit, offset)
-    )
+    cursor.execute("SELECT * FROM trades ORDER BY timestamp DESC LIMIT ? OFFSET ?", (limit, offset))
     trades = [dict(row) for row in cursor.fetchall()]
 
     cursor.execute("SELECT COUNT(*) as count FROM trades")

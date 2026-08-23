@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timezone
 from enum import Enum
+from typing import Dict, List, Optional, Tuple
 
 from src.utils.logging_utils import get_logger
 
@@ -97,9 +97,7 @@ class PortfolioManager:
     def update_positions(self, positions_data: List[Dict]) -> None:
         for pos_data in positions_data:
             market_id = pos_data.get("market_id", "")
-            side = (
-                PositionSide.YES if pos_data.get("side") == "yes" else PositionSide.NO
-            )
+            side = PositionSide.YES if pos_data.get("side") == "yes" else PositionSide.NO
             quantity = int(pos_data.get("count", 0))
             avg_cost = int(pos_data.get("avg_price", 0))
 
@@ -108,9 +106,7 @@ class PortfolioManager:
                 if existing.side == side:
                     total_quantity = existing.quantity + quantity
                     if total_quantity > 0:
-                        new_avg = (
-                            existing.avg_cost * existing.quantity + avg_cost * quantity
-                        ) / total_quantity
+                        new_avg = (existing.avg_cost * existing.quantity + avg_cost * quantity) / total_quantity
                         existing.quantity = total_quantity
                         existing.avg_cost = int(new_avg)
                     else:
@@ -169,16 +165,8 @@ class PortfolioManager:
 
         winning_trades = [t for t in self.trades if t.pnl > 0]
         losing_trades = [t for t in self.trades if t.pnl < 0]
-        avg_win = (
-            sum(t.pnl for t in winning_trades) / len(winning_trades)
-            if winning_trades
-            else 0
-        )
-        avg_loss = (
-            sum(t.pnl for t in losing_trades) / len(losing_trades)
-            if losing_trades
-            else 0
-        )
+        avg_win = sum(t.pnl for t in winning_trades) / len(winning_trades) if winning_trades else 0
+        avg_loss = sum(t.pnl for t in losing_trades) / len(losing_trades) if losing_trades else 0
 
         return PortfolioStats(
             total_value=self.cash_balance + positions_value,
@@ -223,15 +211,11 @@ class PortfolioManager:
             self.last_reset_date = today
             self.daily_loss_count = 0
 
-    def can_open_position(
-        self, quantity: int, price: Optional[int] = None
-    ) -> Tuple[bool, str]:
+    def can_open_position(self, quantity: int, price: Optional[int] = None) -> Tuple[bool, str]:
         """Check if we can open a position given current balance and limits"""
         # Check max position size first (doesn't require price)
         if quantity > self.max_position_contracts:
-            logger.warning(
-                f"Position size exceeds maximum: {quantity} > {self.max_position_contracts}"
-            )
+            logger.warning(f"Position size exceeds maximum: {quantity} > {self.max_position_contracts}")
             return False, "Position size exceeds maximum"
 
         # Check max open positions
@@ -244,15 +228,11 @@ class PortfolioManager:
 
             # Check balance
             if cost > self.cash_balance:
-                logger.warning(
-                    f"Insufficient balance: need ${cost}, have ${self.cash_balance}"
-                )
+                logger.warning(f"Insufficient balance: need ${cost}, have ${self.cash_balance}")
                 return False, "Insufficient balance"
 
             # Check portfolio value limit
-            current_positions_value = sum(
-                pos.market_value for pos in self.positions.values()
-            )
+            current_positions_value = sum(pos.market_value for pos in self.positions.values())
             portfolio_value = current_positions_value + cost + self.cash_balance
 
             if portfolio_value > self.max_portfolio_value:
@@ -268,9 +248,7 @@ class PortfolioManager:
         current_daily_pnl = self.daily_stats.get("daily_pnl", 0)
         self.daily_stats["daily_pnl"] = current_daily_pnl - loss
         self.daily_loss_count += 1
-        logger.warning(
-            f"Daily loss recorded: ${loss}. Total daily P&L: ${self.daily_stats['daily_pnl']}"
-        )
+        logger.warning(f"Daily loss recorded: ${loss}. Total daily P&L: ${self.daily_stats['daily_pnl']}")
 
     def check_daily_loss_limit(self) -> bool:
         """Check if we can continue trading based on daily loss limits"""
@@ -279,9 +257,7 @@ class PortfolioManager:
         # Check if daily loss limit exceeded
         if daily_pnl < -self.max_daily_loss:
             if self.daily_loss_count >= self.circuit_breaker_threshold:
-                logger.error(
-                    f"Circuit breaker triggered! Daily P&L: ${daily_pnl}, Loss count: {self.daily_loss_count}"
-                )
+                logger.error(f"Circuit breaker triggered! Daily P&L: ${daily_pnl}, Loss count: {self.daily_loss_count}")
                 return False
             logger.warning(f"Daily loss limit exceeded: ${daily_pnl}")
             return False

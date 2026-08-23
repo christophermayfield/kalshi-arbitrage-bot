@@ -1,11 +1,12 @@
 """Database optimization utilities with indexing and connection pooling."""
 
+import asyncio
 import logging
 from typing import Optional
-from sqlalchemy import create_engine, event, Index
-from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import QueuePool, NullPool
-import asyncio
+
+from sqlalchemy import Index, create_engine, event
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool, QueuePool
 
 logger = logging.getLogger("database_optimization")
 
@@ -59,29 +60,26 @@ class OptimizedDatabasePool:
             bind=self.engine,
         )
 
-        logger.info(
-            f"Database pool initialized: "
-            f"size={pool_size}, overflow={max_overflow}"
-        )
+        logger.info(f"Database pool initialized: size={pool_size}, overflow={max_overflow}")
 
     def _register_event_listeners(self):
         """Register event listeners for pool monitoring."""
 
         @event.listens_for(self.engine, "connect")
         def receive_connect(dbapi_conn, connection_record):
-            logger.debug(f"Database connection established")
+            logger.debug("Database connection established")
 
         @event.listens_for(self.engine, "close")
         def receive_close(dbapi_conn, connection_record):
-            logger.debug(f"Database connection closed")
+            logger.debug("Database connection closed")
 
         @event.listens_for(self.engine, "checkin")
         def receive_checkin(dbapi_conn, connection_record):
-            logger.debug(f"Connection returned to pool")
+            logger.debug("Connection returned to pool")
 
         @event.listens_for(self.engine, "checkout")
         def receive_checkout(dbapi_conn, connection_record, connection_proxy):
-            logger.debug(f"Connection checked out from pool")
+            logger.debug("Connection checked out from pool")
 
     def get_session(self) -> Session:
         """Get database session."""
@@ -160,6 +158,7 @@ class QueryOptimizer:
     def use_eager_loading(query, *relationships):
         """Apply eager loading to query."""
         from sqlalchemy.orm import joinedload
+
         for rel in relationships:
             query = query.options(joinedload(rel))
         return query
@@ -183,11 +182,9 @@ SQLALCHEMY_CONFIG = {
     "MAX_OVERFLOW": 40,
     "POOL_RECYCLE": 3600,
     "POOL_PRE_PING": True,  # Verify connections before using
-
     # Query optimization
     "ECHO": False,  # Set to True for debugging
     "ECHO_POOL": False,
-
     # Statement cache
     "MAX_IDENTIFIER_LENGTH": 128,
 }

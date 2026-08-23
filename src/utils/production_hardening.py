@@ -2,17 +2,18 @@
 
 import asyncio
 import logging
-from datetime import datetime, timezone, timedelta
-from typing import Callable, Any, Optional, Dict
-from functools import wraps
 import signal
+from datetime import datetime, timedelta, timezone
 from enum import Enum
+from functools import wraps
+from typing import Any, Callable, Dict, Optional
 
 logger = logging.getLogger("production_hardening")
 
 
 class CircuitState(Enum):
     """Circuit breaker states."""
+
     CLOSED = "closed"  # Normal operation
     OPEN = "open"  # Failures detected, rejecting calls
     HALF_OPEN = "half_open"  # Testing if service recovered
@@ -154,6 +155,7 @@ class GracefulShutdown:
 
     def register_signal_handlers(self):
         """Register signal handlers for graceful shutdown."""
+
         def signal_handler(signum, frame):
             logger.info(f"Received signal {signum}, initiating graceful shutdown")
             self.shutdown_event.set()
@@ -229,9 +231,9 @@ class ConnectionPool:
         """Close all connections in the pool."""
         logger.info("Closing all connections in pool")
         for conn in self.all_connections:
-            if hasattr(conn, 'close'):
+            if hasattr(conn, "close"):
                 await conn.close()
-            elif hasattr(conn, 'aclose'):
+            elif hasattr(conn, "aclose"):
                 await conn.aclose()
 
         self.initialized = False
@@ -263,7 +265,7 @@ class RetryPolicy:
 
     def get_delay(self, attempt: int) -> float:
         """Calculate delay for given attempt number."""
-        delay = self.base_delay * (self.exponential_base ** attempt)
+        delay = self.base_delay * (self.exponential_base**attempt)
         return min(delay, self.max_delay)
 
     async def execute(self, func: Callable, *args, **kwargs) -> Any:
@@ -280,9 +282,7 @@ class RetryPolicy:
                 last_exception = e
                 if attempt < self.max_retries:
                     delay = self.get_delay(attempt)
-                    logger.warning(
-                        f"Attempt {attempt + 1} failed, retrying in {delay}s: {e}"
-                    )
+                    logger.warning(f"Attempt {attempt + 1} failed, retrying in {delay}s: {e}")
                     await asyncio.sleep(delay)
 
         logger.error(f"All {self.max_retries + 1} attempts failed")
@@ -305,8 +305,9 @@ class StateRecovery:
     async def save_state(self, state: Dict):
         """Save state to file."""
         import json
+
         try:
-            with open(self.state_file, 'w') as f:
+            with open(self.state_file, "w") as f:
                 json.dump(state, f)
             logger.debug(f"State saved to {self.state_file}")
         except Exception as e:
@@ -315,8 +316,9 @@ class StateRecovery:
     async def load_state(self) -> Dict:
         """Load state from file."""
         import json
+
         try:
-            with open(self.state_file, 'r') as f:
+            with open(self.state_file, "r") as f:
                 self.state = json.load(f)
             logger.info(f"State loaded from {self.state_file}")
             return self.state
@@ -339,16 +341,14 @@ class StateRecovery:
                     "actual": actual_qty,
                     "difference": actual_qty - saved_qty,
                 }
-                logger.warning(
-                    f"Position discrepancy for {market_id}: "
-                    f"saved={saved_qty}, actual={actual_qty}"
-                )
+                logger.warning(f"Position discrepancy for {market_id}: saved={saved_qty}, actual={actual_qty}")
 
         return discrepancies
 
 
 def with_circuit_breaker(circuit_breaker: CircuitBreaker):
     """Decorator for circuit breaker protection."""
+
     def decorator(func: Callable) -> Callable:
         @wraps(func)
         def wrapper(*args, **kwargs):
@@ -367,6 +367,7 @@ def with_circuit_breaker(circuit_breaker: CircuitBreaker):
 
 def with_retry(retry_policy: RetryPolicy):
     """Decorator for retry logic."""
+
     def decorator(func: Callable) -> Callable:
         @wraps(func)
         async def wrapper(*args, **kwargs):

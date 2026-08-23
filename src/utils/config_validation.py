@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field, validator
-from typing import Any, Dict, List, Optional
 from enum import Enum
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field, validator
 
 
 class LogLevel(str, Enum):
@@ -106,14 +107,14 @@ class Config(BaseModel):
     class Config:
         arbitrary_types_allowed = True
 
-    @validator('trading')
+    @validator("trading")
     def validate_trading_config(cls, v, values):
         if v.paper_mode is False:
-            if not values.get('kalshi', {}).api_key_id:
+            if not values.get("kalshi", {}).api_key_id:
                 raise ValueError("API key required for live trading")
         return v
 
-    @validator('redis')
+    @validator("redis")
     def validate_redis_config(cls, v):
         if v.enabled:
             if not v.host:
@@ -121,7 +122,7 @@ class Config(BaseModel):
         return v
 
     def get(self, key: str, default: Any = None) -> Any:
-        keys = key.split('.')
+        keys = key.split(".")
         value = self
         for k in keys:
             if isinstance(value, dict):

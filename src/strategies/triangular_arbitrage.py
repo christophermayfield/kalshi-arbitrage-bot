@@ -5,14 +5,15 @@ Advanced three-market arbitrage opportunities detection and execution
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, Any, Set
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from enum import Enum
-import numpy as np
-from collections import defaultdict, deque
-import networkx as nx
 from decimal import Decimal, getcontext
+from enum import Enum
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+import networkx as nx
+import numpy as np
 
 from ..utils.performance_cache import PerformanceCache
 
@@ -85,26 +86,18 @@ class TriangularArbitrageEngine:
         self.triangular_config = config.get("triangular_arbitrage", {})
 
         # Trading parameters
-        self.min_profit_threshold = self.triangular_config.get(
-            "min_profit_threshold", 0.001
-        )  # 0.1%
+        self.min_profit_threshold = self.triangular_config.get("min_profit_threshold", 0.001)  # 0.1%
         self.max_path_length = self.triangular_config.get("max_path_length", 3)
         self.min_liquidity = self.triangular_config.get("min_liquidity", 10000)
-        self.max_execution_time = self.triangular_config.get(
-            "max_execution_time", 5.0
-        )  # seconds
+        self.max_execution_time = self.triangular_config.get("max_execution_time", 5.0)  # seconds
 
         # Fee structures
         self.default_fee = self.triangular_config.get("default_fee", 0.001)  # 0.1%
         self.exchange_fees = self.triangular_config.get("exchange_fees", {})
 
         # Market data
-        self.order_books: Dict[str, Dict] = defaultdict(
-            dict
-        )  # exchange -> symbol -> orderbook
-        self.tickers: Dict[str, Dict] = defaultdict(
-            dict
-        )  # exchange -> symbol -> ticker
+        self.order_books: Dict[str, Dict] = defaultdict(dict)  # exchange -> symbol -> orderbook
+        self.tickers: Dict[str, Dict] = defaultdict(dict)  # exchange -> symbol -> ticker
         self.exchange_rates: Dict[str, Dict] = defaultdict(dict)
 
         # Opportunity tracking
@@ -123,9 +116,7 @@ class TriangularArbitrageEngine:
         )
 
         # Supported exchanges and symbols
-        self.supported_exchanges = self.triangular_config.get(
-            "supported_exchanges", ["binance", "coinbase", "kraken"]
-        )
+        self.supported_exchanges = self.triangular_config.get("supported_exchanges", ["binance", "coinbase", "kraken"])
         self.supported_symbols = self.triangular_config.get("supported_symbols", [])
 
         # Network graph for path finding
@@ -165,9 +156,7 @@ class TriangularArbitrageEngine:
                 opportunities.extend(exchange_opps)
 
                 # Scan cross-exchange opportunities
-                cross_exchange_opps = await self._scan_cross_exchange_opportunities(
-                    exchange
-                )
+                cross_exchange_opps = await self._scan_cross_exchange_opportunities(exchange)
                 opportunities.extend(cross_exchange_opps)
 
             # Filter and rank opportunities
@@ -212,13 +201,8 @@ class TriangularArbitrageEngine:
                         ]
 
                         for path in paths_to_check:
-                            opportunity = await self._calculate_triangular_opportunity(
-                                exchange, path
-                            )
-                            if (
-                                opportunity
-                                and opportunity.profit_pct > self.min_profit_threshold
-                            ):
+                            opportunity = await self._calculate_triangular_opportunity(exchange, path)
+                            if opportunity and opportunity.profit_pct > self.min_profit_threshold:
                                 opportunities.append(opportunity)
 
         except Exception as e:
@@ -226,9 +210,7 @@ class TriangularArbitrageEngine:
 
         return opportunities
 
-    async def _scan_cross_exchange_opportunities(
-        self, exchange: str
-    ) -> List[TriangularPath]:
+    async def _scan_cross_exchange_opportunities(self, exchange: str) -> List[TriangularPath]:
         """Scan for cross-exchange triangular opportunities"""
         opportunities = []
 
@@ -259,9 +241,7 @@ class TriangularArbitrageEngine:
 
         return opportunities
 
-    async def _calculate_triangular_opportunity(
-        self, exchange: str, path: List[str]
-    ) -> Optional[TriangularPath]:
+    async def _calculate_triangular_opportunity(self, exchange: str, path: List[str]) -> Optional[TriangularPath]:
         """Calculate triangular arbitrage opportunity for a specific path"""
         try:
             if len(path) != 4 or path[0] != path[3]:
@@ -277,9 +257,7 @@ class TriangularArbitrageEngine:
                 to_symbol = path[i + 1]
 
                 # Get exchange rate and fee
-                rate, fee, volume = await self._get_exchange_rate_and_fee(
-                    exchange, from_symbol, to_symbol
-                )
+                rate, fee, volume = await self._get_exchange_rate_and_fee(exchange, from_symbol, to_symbol)
 
                 if rate is None or fee is None or volume is None:
                     return None
@@ -289,14 +267,7 @@ class TriangularArbitrageEngine:
                 volumes.append(volume)
 
             # Calculate net rate and profit
-            net_rate = (
-                rates[0]
-                * (1 - fees[0])
-                * rates[1]
-                * (1 - fees[1])
-                * rates[2]
-                * (1 - fees[2])
-            )
+            net_rate = rates[0] * (1 - fees[0]) * rates[1] * (1 - fees[1]) * rates[2] * (1 - fees[2])
             profit_pct = (net_rate - 1.0) * 100
 
             # Calculate maximum tradable volume
@@ -349,9 +320,7 @@ class TriangularArbitrageEngine:
                 to_symbol = path[(i + 1) % 3]
                 exchange = exchanges[i]
 
-                rate, fee, volume = await self._get_exchange_rate_and_fee(
-                    exchange, from_symbol, to_symbol
-                )
+                rate, fee, volume = await self._get_exchange_rate_and_fee(exchange, from_symbol, to_symbol)
 
                 if rate is None:
                     return None
@@ -361,23 +330,14 @@ class TriangularArbitrageEngine:
                 volumes.append(volume)
 
             # Calculate cross-exchange opportunity
-            net_rate = (
-                rates[0]
-                * (1 - fees[0])
-                * rates[1]
-                * (1 - fees[1])
-                * rates[2]
-                * (1 - fees[2])
-            )
+            net_rate = rates[0] * (1 - fees[0]) * rates[1] * (1 - fees[1]) * rates[2] * (1 - fees[2])
             profit_pct = (net_rate - 1.0) * 100
 
             if profit_pct < self.min_profit_threshold:
                 return None
 
             # Account for transfer fees between exchanges
-            transfer_fee = self.triangular_config.get(
-                "cross_exchange_transfer_fee", 0.001
-            )
+            transfer_fee = self.triangular_config.get("cross_exchange_transfer_fee", 0.001)
             net_rate *= 1 - transfer_fee
             profit_pct = (net_rate - 1.0) * 100
 
@@ -412,12 +372,8 @@ class TriangularArbitrageEngine:
                 orderbook = self.order_books[exchange][pair]
 
                 # Get best bid/ask
-                best_bid = (
-                    orderbook.get("bids", [])[0] if orderbook.get("bids") else None
-                )
-                best_ask = (
-                    orderbook.get("asks", [])[0] if orderbook.get("asks") else None
-                )
+                best_bid = orderbook.get("bids", [])[0] if orderbook.get("bids") else None
+                best_ask = orderbook.get("asks", [])[0] if orderbook.get("asks") else None
 
                 if best_bid and best_ask:
                     rate = (best_bid[0] + best_ask[0]) / 2  # Mid price
@@ -429,18 +385,11 @@ class TriangularArbitrageEngine:
                     return rate, fee, volume
 
             # Check reverse pair
-            if (
-                exchange in self.order_books
-                and reverse_pair in self.order_books[exchange]
-            ):
+            if exchange in self.order_books and reverse_pair in self.order_books[exchange]:
                 orderbook = self.order_books[exchange][reverse_pair]
 
-                best_bid = (
-                    orderbook.get("bids", [])[0] if orderbook.get("bids") else None
-                )
-                best_ask = (
-                    orderbook.get("asks", [])[0] if orderbook.get("asks") else None
-                )
+                best_bid = orderbook.get("bids", [])[0] if orderbook.get("bids") else None
+                best_ask = orderbook.get("asks", [])[0] if orderbook.get("asks") else None
 
                 if best_bid and best_ask:
                     rate = 1.0 / ((best_bid[0] + best_ask[0]) / 2)  # Inverse rate
@@ -453,14 +402,10 @@ class TriangularArbitrageEngine:
             return None, None, None
 
         except Exception as e:
-            logger.error(
-                f"Exchange rate retrieval failed for {exchange} {from_symbol}/{to_symbol}: {e}"
-            )
+            logger.error(f"Exchange rate retrieval failed for {exchange} {from_symbol}/{to_symbol}: {e}")
             return None, None, None
 
-    async def _assess_liquidity(
-        self, exchange: str, path: List[str], volume: float
-    ) -> float:
+    async def _assess_liquidity(self, exchange: str, path: List[str], volume: float) -> float:
         """Assess liquidity score for the opportunity"""
         try:
             # Get average 24h volume for the pairs
@@ -533,9 +478,7 @@ class TriangularArbitrageEngine:
             logger.error(f"Execution time estimation failed: {e}")
             return 5.0  # Conservative estimate
 
-    async def _calculate_confidence(
-        self, exchange: str, path: List[str], profit_pct: float
-    ) -> float:
+    async def _calculate_confidence(self, exchange: str, path: List[str], profit_pct: float) -> float:
         """Calculate confidence score for the opportunity"""
         try:
             base_confidence = 0.7
@@ -546,9 +489,7 @@ class TriangularArbitrageEngine:
             elif profit_pct < 0.5:
                 profit_factor = 1.0
             elif profit_pct < 1.0:
-                profit_factor = (
-                    1.0 - (profit_pct - 0.5) * 0.5
-                )  # Very high profit might be stale
+                profit_factor = 1.0 - (profit_pct - 0.5) * 0.5  # Very high profit might be stale
             else:
                 profit_factor = 0.75
 
@@ -570,13 +511,7 @@ class TriangularArbitrageEngine:
             reliability_factor = exchange_reliability.get(exchange, 0.8)
 
             # Combine factors
-            confidence = (
-                base_confidence
-                * profit_factor
-                * liquidity_factor
-                * volatility_factor
-                * reliability_factor
-            )
+            confidence = base_confidence * profit_factor * liquidity_factor * volatility_factor * reliability_factor
 
             return min(1.0, max(0.0, confidence))
 
@@ -584,16 +519,12 @@ class TriangularArbitrageEngine:
             logger.error(f"Confidence calculation failed: {e}")
             return 0.5
 
-    async def _requires_cross_exchange_transfer(
-        self, from_symbol: str, to_symbol: str
-    ) -> bool:
+    async def _requires_cross_exchange_transfer(self, from_symbol: str, to_symbol: str) -> bool:
         """Check if transfer requires cross-exchange movement"""
         # Simplified logic - in production, this would check wallet locations
         return False
 
-    async def _filter_and_rank_opportunities(
-        self, opportunities: List[TriangularPath]
-    ) -> List[TriangularPath]:
+    async def _filter_and_rank_opportunities(self, opportunities: List[TriangularPath]) -> List[TriangularPath]:
         """Filter and rank opportunities by quality"""
         try:
             # Filter by minimum profit and liquidity
@@ -612,17 +543,10 @@ class TriangularArbitrageEngine:
                 profit_score = min(opp.profit_pct / 1.0, 1.0)  # Normalize to 1% max
                 confidence_score = opp.confidence
                 liquidity_score = opp.liquidity_score
-                speed_score = max(
-                    0, 1.0 - opp.execution_time_estimate / 5.0
-                )  # 5s as baseline
+                speed_score = max(0, 1.0 - opp.execution_time_estimate / 5.0)  # 5s as baseline
 
                 # Weighted average
-                return (
-                    profit_score * 0.4
-                    + confidence_score * 0.3
-                    + liquidity_score * 0.2
-                    + speed_score * 0.1
-                )
+                return profit_score * 0.4 + confidence_score * 0.3 + liquidity_score * 0.2 + speed_score * 0.1
 
             # Sort and return top opportunities
             filtered.sort(key=score_opportunity, reverse=True)
@@ -661,21 +585,15 @@ class TriangularArbitrageEngine:
 
             for i in range(3):
                 from_symbol = opportunity.path[i]
-                to_symbol = (
-                    opportunity.path[(i + 1) % 3] if i < 2 else opportunity.path[0]
-                )
+                to_symbol = opportunity.path[(i + 1) % 3] if i < 2 else opportunity.path[0]
                 exchange = opportunity.exchanges[i]
 
                 # Execute trade
-                leg_result = await self._execute_leg(
-                    exchange, from_symbol, to_symbol, current_amount
-                )
+                leg_result = await self._execute_leg(exchange, from_symbol, to_symbol, current_amount)
 
                 if not leg_result["success"]:
                     execution.status = OpportunityStatus.FAILED
-                    execution.errors.append(
-                        f"Leg {i + 1} failed: {leg_result.get('error', 'Unknown error')}"
-                    )
+                    execution.errors.append(f"Leg {i + 1} failed: {leg_result.get('error', 'Unknown error')}")
                     return execution
 
                 # Update amount for next leg
@@ -704,9 +622,7 @@ class TriangularArbitrageEngine:
             logger.error(f"Triangular arbitrage execution failed: {e}")
             return None
 
-    async def _execute_leg(
-        self, exchange: str, from_symbol: str, to_symbol: str, amount: float
-    ) -> Dict[str, Any]:
+    async def _execute_leg(self, exchange: str, from_symbol: str, to_symbol: str, amount: float) -> Dict[str, Any]:
         """Execute a single leg of the triangular arbitrage"""
         try:
             start_time = datetime.now()
@@ -718,9 +634,7 @@ class TriangularArbitrageEngine:
             await asyncio.sleep(0.1)  # 100ms execution time
 
             # Get exchange rate
-            rate, _, _ = await self._get_exchange_rate_and_fee(
-                exchange, from_symbol, to_symbol
-            )
+            rate, _, _ = await self._get_exchange_rate_and_fee(exchange, from_symbol, to_symbol)
 
             if rate is None:
                 return {"success": False, "error": "No exchange rate available"}
@@ -744,9 +658,7 @@ class TriangularArbitrageEngine:
             logger.error(f"Leg execution failed: {e}")
             return {"success": False, "error": str(e)}
 
-    async def _validate_opportunity(
-        self, opportunity: TriangularPath
-    ) -> Optional[TriangularPath]:
+    async def _validate_opportunity(self, opportunity: TriangularPath) -> Optional[TriangularPath]:
         """Validate that opportunity still exists"""
         try:
             # Recalculate with current market data
@@ -775,9 +687,7 @@ class TriangularArbitrageEngine:
 
                 # Calculate execution time
                 if execution.start_time and execution.end_time:
-                    execution_time = (
-                        execution.end_time - execution.start_time
-                    ).total_seconds()
+                    execution_time = (execution.end_time - execution.start_time).total_seconds()
                     self.performance_metrics["avg_execution_time"] = (
                         self.performance_metrics.get("avg_execution_time", 0)
                         * (self.performance_metrics["total_executions"] - 1)
@@ -789,8 +699,7 @@ class TriangularArbitrageEngine:
             # Calculate success rate
             if self.performance_metrics["total_executions"] > 0:
                 self.performance_metrics["success_rate"] = (
-                    self.performance_metrics["successful_executions"]
-                    / self.performance_metrics["total_executions"]
+                    self.performance_metrics["successful_executions"] / self.performance_metrics["total_executions"]
                 )
 
         except Exception as e:
@@ -818,9 +727,7 @@ class TriangularArbitrageEngine:
 
                 self.exchange_graphs[exchange] = graph
 
-            logger.info(
-                f"Initialized graphs for {len(self.supported_exchanges)} exchanges"
-            )
+            logger.info(f"Initialized graphs for {len(self.supported_exchanges)} exchanges")
 
         except Exception as e:
             logger.error(f"Exchange graph initialization failed: {e}")
@@ -881,22 +788,15 @@ class TriangularArbitrageEngine:
 
                 # Update active opportunities
                 self.active_opportunities = {
-                    f"{'-'.join(opp.path)}_{datetime.now().isoformat()}": opp
-                    for opp in opportunities
+                    f"{'-'.join(opp.path)}_{datetime.now().isoformat()}": opp for opp in opportunities
                 }
 
                 # Log high-quality opportunities
-                high_quality_opps = [
-                    opp for opp in opportunities if opp.profit_pct > 0.5
-                ]
+                high_quality_opps = [opp for opp in opportunities if opp.profit_pct > 0.5]
                 if high_quality_opps:
-                    logger.info(
-                        f"Found {len(high_quality_opps)} high-quality triangular opportunities"
-                    )
+                    logger.info(f"Found {len(high_quality_opps)} high-quality triangular opportunities")
                     for opp in high_quality_opps[:3]:  # Log top 3
-                        logger.info(
-                            f"  {opp.path}: {opp.profit_pct:.3f}% profit, {opp.confidence:.2f} confidence"
-                        )
+                        logger.info(f"  {opp.path}: {opp.profit_pct:.3f}% profit, {opp.confidence:.2f} confidence")
 
                 await asyncio.sleep(1)  # Scan every second
 
@@ -934,41 +834,28 @@ class TriangularArbitrageEngine:
             return {
                 "opportunities": {
                     "current_active": len(self.active_opportunities),
-                    "total_detected": self.performance_metrics.get(
-                        "total_opportunities", 0
-                    ),
-                    "avg_profit_pct": np.mean(
-                        [opp.profit_pct for opp in self.active_opportunities.values()]
-                    )
+                    "total_detected": self.performance_metrics.get("total_opportunities", 0),
+                    "avg_profit_pct": np.mean([opp.profit_pct for opp in self.active_opportunities.values()])
                     if self.active_opportunities
                     else 0,
                 },
                 "executions": {
                     "total": self.performance_metrics.get("total_executions", 0),
-                    "successful": self.performance_metrics.get(
-                        "successful_executions", 0
-                    ),
+                    "successful": self.performance_metrics.get("successful_executions", 0),
                     "failed": self.performance_metrics.get("failed_executions", 0),
                     "success_rate": self.performance_metrics.get("success_rate", 0),
-                    "avg_execution_time": self.performance_metrics.get(
-                        "avg_execution_time", 0
-                    ),
+                    "avg_execution_time": self.performance_metrics.get("avg_execution_time", 0),
                 },
                 "profitability": {
                     "total_profit": self.performance_metrics.get("total_profit", 0),
                     "avg_profit_per_execution": (
                         self.performance_metrics.get("total_profit", 0)
-                        / max(
-                            1, self.performance_metrics.get("successful_executions", 1)
-                        )
+                        / max(1, self.performance_metrics.get("successful_executions", 1))
                     ),
-                    "best_trade": max(
-                        [e.actual_profit for e in self.execution_history], default=0
-                    ),
+                    "best_trade": max([e.actual_profit for e in self.execution_history], default=0),
                 },
                 "performance": {
-                    "opportunities_per_hour": len(self.execution_history)
-                    / max(1, len(self.execution_history) / 3600),
+                    "opportunities_per_hour": len(self.execution_history) / max(1, len(self.execution_history) / 3600),
                     "profit_per_hour": (
                         sum(e.actual_profit for e in self.execution_history)
                         / max(1, len(self.execution_history) / 3600)

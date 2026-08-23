@@ -125,7 +125,7 @@ health_manager = HealthCheckManager()
 def check_api_connection() -> Dict[str, Any]:
     """Check if API is accessible"""
     try:
-        from src.clients.kalexi_client import KalshiClient
+        from src.clients.kalshi_client import KalshiClient
 
         # Try to create client and check connection
         client = KalshiClient(demo_mode=True)

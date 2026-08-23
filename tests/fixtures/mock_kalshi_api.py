@@ -1,15 +1,16 @@
 """Mock Kalshi API for integration testing."""
 
-from datetime import datetime, timezone
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, asdict
 import json
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 from unittest.mock import AsyncMock, MagicMock
 
 
 @dataclass
 class MockOrderBookLevel:
     """Mock order book level."""
+
     price: int
     count: int
     total: int
@@ -18,6 +19,7 @@ class MockOrderBookLevel:
 @dataclass
 class MockOrderBook:
     """Mock order book response."""
+
     market_id: str
     bids: List[MockOrderBookLevel]
     asks: List[MockOrderBookLevel]
@@ -27,6 +29,7 @@ class MockOrderBook:
 @dataclass
 class MockOrder:
     """Mock order response."""
+
     order_id: str
     market_id: str
     side: str  # "BUY" or "SELL"
@@ -45,6 +48,7 @@ class MockOrder:
 @dataclass
 class MockMarket:
     """Mock market response."""
+
     market_id: str
     title: str
     category: str
@@ -126,10 +130,7 @@ class MockKalshiAPI:
 
     async def get_markets(self, status: str = "open") -> List[Dict[str, Any]]:
         """Get markets by status."""
-        markets = [
-            m for m in self.markets.values()
-            if status.lower() == "all" or m.status.lower() == status.lower()
-        ]
+        markets = [m for m in self.markets.values() if status.lower() == "all" or m.status.lower() == status.lower()]
         return [asdict(m) for m in markets]
 
     async def get_market_orderbook(self, market_id: str) -> Dict[str, Any]:
@@ -233,11 +234,8 @@ class MockKalshiAPI:
         return {
             "balance_cents": self.balance_cents,
             "positions": self.positions,
-            "total_value_cents": self.balance_cents + sum(
-                self.markets[mid].last_price * qty
-                for mid, qty in self.positions.items()
-                if mid in self.markets
-            ),
+            "total_value_cents": self.balance_cents
+            + sum(self.markets[mid].last_price * qty for mid, qty in self.positions.items() if mid in self.markets),
         }
 
     # Simulation methods for testing
@@ -287,7 +285,6 @@ def mock_kalshi_api():
 @pytest.fixture
 async def mock_kalshi_client(mock_kalshi_api):
     """Provide async mock Kalshi client."""
-    from unittest.mock import AsyncMock
 
     client = AsyncMock()
     client.get_markets = mock_kalshi_api.get_markets

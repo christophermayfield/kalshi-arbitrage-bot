@@ -3,11 +3,11 @@ Audit Log / Event Store - Immutable audit trail for all trading activities.
 """
 
 import json
-from typing import Dict, List, Optional, Any
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 from src.utils.logging_utils import get_logger
 
@@ -135,15 +135,9 @@ class AuditLog:
                             continue
                         if market_id and event.market_id != market_id:
                             continue
-                        if (
-                            start_time
-                            and datetime.fromisoformat(event.timestamp) < start_time
-                        ):
+                        if start_time and datetime.fromisoformat(event.timestamp) < start_time:
                             continue
-                        if (
-                            end_time
-                            and datetime.fromisoformat(event.timestamp) > end_time
-                        ):
+                        if end_time and datetime.fromisoformat(event.timestamp) > end_time:
                             continue
 
                         events.append(event)
@@ -219,4 +213,4 @@ class AuditLog:
         return events
 
 
-from datetime import timedelta, timezone
+from datetime import timedelta

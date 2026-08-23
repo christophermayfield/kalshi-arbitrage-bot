@@ -1,12 +1,12 @@
+import enum
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
-from sqlalchemy import Column, Integer, String, Float, DateTime, Text, ForeignKey, Index
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import relationship, Session, declarative_base
-from sqlalchemy import JSON
-import enum
+
 import pandas as pd
+from sqlalchemy import JSON, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import Session, declarative_base, relationship
 
 from src.utils.logging_utils import get_logger
 
@@ -241,9 +241,7 @@ class Database:
     def create_engine(self):
         from sqlalchemy import create_engine
 
-        self._engine = create_engine(
-            self.database_url, echo=False, pool_pre_ping=True, pool_recycle=3600
-        )
+        self._engine = create_engine(self.database_url, echo=False, pool_pre_ping=True, pool_recycle=3600)
         return self._engine
 
     def get_session(self) -> Session:
@@ -372,9 +370,7 @@ class Database:
         finally:
             session.close()
 
-    async def record_portfolio_snapshot(
-        self, stats: Dict[str, Any]
-    ) -> PortfolioSnapshot:
+    async def record_portfolio_snapshot(self, stats: Dict[str, Any]) -> PortfolioSnapshot:
         session = self.get_session()
         try:
             snapshot = PortfolioSnapshot(
@@ -424,9 +420,7 @@ class Database:
     async def get_recent_trades(self, limit: int = 100) -> List[Trade]:
         session = self.get_session()
         try:
-            return (
-                session.query(Trade).order_by(Trade.opened_at.desc()).limit(limit).all()
-            )
+            return session.query(Trade).order_by(Trade.opened_at.desc()).limit(limit).all()
         finally:
             session.close()
 
@@ -435,9 +429,7 @@ class Database:
     ) -> List[PortfolioSnapshot]:
         session = self.get_session()
         try:
-            query = session.query(PortfolioSnapshot).filter(
-                PortfolioSnapshot.timestamp >= start_time
-            )
+            query = session.query(PortfolioSnapshot).filter(PortfolioSnapshot.timestamp >= start_time)
             if end_time:
                 query = query.filter(PortfolioSnapshot.timestamp <= end_time)
             return query.order_by(PortfolioSnapshot.timestamp).all()
@@ -450,9 +442,7 @@ class Database:
             cutoff = datetime.now(timezone.utc) - timedelta(days=days)
             from sqlalchemy import delete
 
-            result = session.execute(
-                delete(PortfolioSnapshot).where(PortfolioSnapshot.timestamp < cutoff)
-            )
+            result = session.execute(delete(PortfolioSnapshot).where(PortfolioSnapshot.timestamp < cutoff))
             session.commit()
             return result.rowcount if hasattr(result, "rowcount") else 0
         except Exception:
@@ -461,9 +451,7 @@ class Database:
         finally:
             session.close()
 
-    async def save_market_data_snapshot(
-        self, data: Dict[str, Any]
-    ) -> MarketDataSnapshot:
+    async def save_market_data_snapshot(self, data: Dict[str, Any]) -> MarketDataSnapshot:
         """Save a market data snapshot for historical analysis."""
         session = self.get_session()
         try:
@@ -525,9 +513,7 @@ class Database:
             )
             if end_time:
                 query = query.filter(MarketDataSnapshot.timestamp <= end_time)
-            return (
-                query.order_by(MarketDataSnapshot.timestamp.desc()).limit(limit).all()
-            )
+            return query.order_by(MarketDataSnapshot.timestamp.desc()).limit(limit).all()
         finally:
             session.close()
 

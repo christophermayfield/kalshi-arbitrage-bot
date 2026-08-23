@@ -5,16 +5,18 @@ Multiple statistical arbitrage approaches with ML enhancement
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, Any, Union
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
 from scipy import stats
-from sklearn.linear_model import LinearRegression
 from sklearn.ensemble import IsolationForest
-import redis.asyncio as redis
+from sklearn.linear_model import LinearRegression
 
 from ..utils.performance_cache import PerformanceCache
 
@@ -109,9 +111,7 @@ class AdvancedStatisticalArbitrage:
         # Strategy parameters
         self.enabled_strategies = [
             ArbitrageStrategy(s)
-            for s in self.stat_config.get(
-                "enabled_strategies", ["pairs_trading", "mean_reversion", "momentum"]
-            )
+            for s in self.stat_config.get("enabled_strategies", ["pairs_trading", "mean_reversion", "momentum"])
         ]
 
         # Trading parameters
@@ -122,9 +122,7 @@ class AdvancedStatisticalArbitrage:
         # Statistical parameters
         self.lookback_periods = self.stat_config.get("lookback_periods", [20, 50, 100])
         self.z_score_threshold = self.stat_config.get("z_score_threshold", 2.0)
-        self.cointegration_threshold = self.stat_config.get(
-            "cointegration_threshold", 0.05
-        )
+        self.cointegration_threshold = self.stat_config.get("cointegration_threshold", 0.05)
         self.correlation_threshold = self.stat_config.get("correlation_threshold", 0.7)
 
         # Market data
@@ -152,9 +150,7 @@ class AdvancedStatisticalArbitrage:
         )
 
         # Asset universe
-        self.asset_universe = self.stat_config.get(
-            "asset_universe", ["BTC/USDT", "ETH/USDT", "BNB/USDT"]
-        )
+        self.asset_universe = self.stat_config.get("asset_universe", ["BTC/USDT", "ETH/USDT", "BNB/USDT"])
         self.pair_combinations = self._generate_pair_combinations()
 
         logger.info("Advanced Statistical Arbitrage initialized")
@@ -196,9 +192,7 @@ class AdvancedStatisticalArbitrage:
                     signals.extend(pairs_signals)
 
                 elif strategy == ArbitrageStrategy.MEAN_REVERSION:
-                    mean_reversion_signals = (
-                        await self._generate_mean_reversion_signals()
-                    )
+                    mean_reversion_signals = await self._generate_mean_reversion_signals()
                     signals.extend(mean_reversion_signals)
 
                 elif strategy == ArbitrageStrategy.MOMENTUM:
@@ -206,21 +200,15 @@ class AdvancedStatisticalArbitrage:
                     signals.extend(momentum_signals)
 
                 elif strategy == ArbitrageStrategy.STATISTICAL_ARBITRAGE:
-                    stat_arb_signals = (
-                        await self._generate_statistical_arbitrage_signals()
-                    )
+                    stat_arb_signals = await self._generate_statistical_arbitrage_signals()
                     signals.extend(stat_arb_signals)
 
                 elif strategy == ArbitrageStrategy.MARKET_NEUTRAL:
-                    market_neutral_signals = (
-                        await self._generate_market_neutral_signals()
-                    )
+                    market_neutral_signals = await self._generate_market_neutral_signals()
                     signals.extend(market_neutral_signals)
 
                 elif strategy == ArbitrageStrategy.CORRELATION_TRADING:
-                    correlation_signals = (
-                        await self._generate_correlation_trading_signals()
-                    )
+                    correlation_signals = await self._generate_correlation_trading_signals()
                     signals.extend(correlation_signals)
 
             # Filter and rank signals
@@ -262,10 +250,7 @@ class AdvancedStatisticalArbitrage:
 
         try:
             for pair_key, model in self.pairs_models.items():
-                if (
-                    model.asset1 not in self.price_data
-                    or model.asset2 not in self.price_data
-                ):
+                if model.asset1 not in self.price_data or model.asset2 not in self.price_data:
                     continue
 
                 # Get current prices
@@ -276,11 +261,7 @@ class AdvancedStatisticalArbitrage:
                 current_spread = asset1_price - model.hedge_ratio * asset2_price
 
                 # Calculate Z-score
-                z_score = (
-                    (current_spread - model.spread_mean) / model.spread_mean
-                    if model.spread_mean > 0
-                    else 0
-                )
+                z_score = (current_spread - model.spread_mean) / model.spread_mean if model.spread_mean > 0 else 0
 
                 # Generate signal based on Z-score
                 if abs(z_score) > self.z_score_threshold:
@@ -300,9 +281,7 @@ class AdvancedStatisticalArbitrage:
                         ]
 
                     # Calculate expected return (mean reversion)
-                    expected_return = (
-                        -abs(z_score) * model.spread_std * 0.5
-                    )  # Conservative estimate
+                    expected_return = -abs(z_score) * model.spread_std * 0.5  # Conservative estimate
 
                     # Calculate confidence
                     confidence = min(1.0, (abs(z_score) - self.z_score_threshold) / 2.0)
@@ -323,20 +302,12 @@ class AdvancedStatisticalArbitrage:
                         risk_score=min(1.0, risk_score),
                         entry_price=[asset1_price, asset2_price],
                         stop_loss=[
-                            asset1_price * (1 - 0.05)
-                            if signal_type == SignalType.LONG
-                            else asset1_price * (1 + 0.05),
-                            asset2_price * (1 - 0.05)
-                            if signal_type == SignalType.SHORT
-                            else asset2_price * (1 + 0.05),
+                            asset1_price * (1 - 0.05) if signal_type == SignalType.LONG else asset1_price * (1 + 0.05),
+                            asset2_price * (1 - 0.05) if signal_type == SignalType.SHORT else asset2_price * (1 + 0.05),
                         ],
                         take_profit=[
-                            asset1_price * (1 + 0.02)
-                            if signal_type == SignalType.LONG
-                            else asset1_price * (1 - 0.02),
-                            asset2_price * (1 - 0.02)
-                            if signal_type == SignalType.SHORT
-                            else asset2_price * (1 + 0.02),
+                            asset1_price * (1 + 0.02) if signal_type == SignalType.LONG else asset1_price * (1 - 0.02),
+                            asset2_price * (1 - 0.02) if signal_type == SignalType.SHORT else asset2_price * (1 + 0.02),
                         ],
                         position_size=position_sizes,
                         correlation=model.correlation,
@@ -371,12 +342,8 @@ class AdvancedStatisticalArbitrage:
                 current_price = self.price_data[asset]["close"].iloc[-1]
 
                 # Calculate distance from bands
-                distance_from_upper = (
-                    current_price - model.upper_band
-                ) / model.upper_band
-                distance_from_lower = (
-                    model.lower_band - current_price
-                ) / model.lower_band
+                distance_from_upper = (current_price - model.upper_band) / model.upper_band
+                distance_from_lower = (model.lower_band - current_price) / model.lower_band
 
                 # Generate signals based on band penetration
                 if current_price > model.upper_band:
@@ -395,9 +362,7 @@ class AdvancedStatisticalArbitrage:
                     continue
 
                 # Calculate expected return (reversion to mean)
-                expected_return = (
-                    abs(current_price - model.middle_band) * model.mean_reversion_rate
-                )
+                expected_return = abs(current_price - model.middle_band) * model.mean_reversion_rate
 
                 # Calculate confidence
                 confidence = min(1.0, abs(z_score) / model.z_score_threshold)
@@ -420,14 +385,10 @@ class AdvancedStatisticalArbitrage:
                     risk_score=min(1.0, risk_score),
                     entry_price=[current_price],
                     stop_loss=[
-                        current_price * (1 + 0.03)
-                        if signal_type == SignalType.SHORT
-                        else current_price * (1 - 0.03)
+                        current_price * (1 + 0.03) if signal_type == SignalType.SHORT else current_price * (1 - 0.03)
                     ],
                     take_profit=[
-                        current_price * (1 - 0.02)
-                        if signal_type == SignalType.SHORT
-                        else current_price * (1 + 0.02)
+                        current_price * (1 - 0.02) if signal_type == SignalType.SHORT else current_price * (1 + 0.02)
                     ],
                     position_size=[position_size],
                     metadata={
@@ -487,9 +448,7 @@ class AdvancedStatisticalArbitrage:
                         position_size = -self.max_position_size / 4
 
                     # Expected return based on momentum persistence
-                    expected_return = (
-                        momentum_score * prices.iloc[-1] * 0.7
-                    )  # Conservative
+                    expected_return = momentum_score * prices.iloc[-1] * 0.7  # Conservative
 
                     # Risk score based on volatility
                     risk_score = min(1.0, volatility * 50)  # Normalize volatility
@@ -498,9 +457,7 @@ class AdvancedStatisticalArbitrage:
                         strategy=ArbitrageStrategy.MOMENTUM,
                         assets=[asset],
                         signal_type=signal_type,
-                        confidence=min(
-                            1.0, confidence / 2
-                        ),  # Reduce confidence for momentum
+                        confidence=min(1.0, confidence / 2),  # Reduce confidence for momentum
                         z_score=momentum_score / volatility if volatility > 0 else 0,
                         spread=0,
                         expected_return=expected_return,
@@ -541,11 +498,7 @@ class AdvancedStatisticalArbitrage:
             # Analyze cross-asset statistical relationships
             for asset1 in self.asset_universe:
                 for asset2 in self.asset_universe:
-                    if (
-                        asset1 == asset2
-                        or asset1 not in self.price_data
-                        or asset2 not in self.price_data
-                    ):
+                    if asset1 == asset2 or asset1 not in self.price_data or asset2 not in self.price_data:
                         continue
 
                     # Get price series
@@ -568,9 +521,7 @@ class AdvancedStatisticalArbitrage:
                     residual_std = residuals.std()
 
                     # Current residual
-                    current_residual = prices1.iloc[-1] - (
-                        model.params[0] + beta * prices2.iloc[-1]
-                    )
+                    current_residual = prices1.iloc[-1] - (model.params[0] + beta * prices2.iloc[-1])
                     z_score = current_residual / residual_std if residual_std > 0 else 0
 
                     # Generate signal if residual is significant
@@ -594,9 +545,7 @@ class AdvancedStatisticalArbitrage:
                         expected_return = -current_residual * 0.5  # Conservative
 
                         # Confidence based on correlation and z-score
-                        confidence = (
-                            abs(correlation) * abs(z_score) / self.z_score_threshold
-                        ) / 2
+                        confidence = (abs(correlation) * abs(z_score) / self.z_score_threshold) / 2
 
                         # Risk score
                         risk_score = abs(z_score) / 4.0
@@ -658,9 +607,7 @@ class AdvancedStatisticalArbitrage:
                 return signals
 
             market_price = self.price_data[market_proxy]["close"].iloc[-1]
-            market_returns = (
-                self.price_data[market_proxy]["close"].pct_change().dropna()
-            )
+            market_returns = self.price_data[market_proxy]["close"].pct_change().dropna()
 
             for asset in self.asset_universe:
                 if asset == market_proxy or asset not in self.price_data:
@@ -706,38 +653,26 @@ class AdvancedStatisticalArbitrage:
                     hedge_size = -beta * position_size
 
                     # Confidence based on alpha significance
-                    alpha_std = np.std(
-                        asset_returns_aligned - beta * market_returns_aligned
-                    )
+                    alpha_std = np.std(asset_returns_aligned - beta * market_returns_aligned)
                     confidence = abs(alpha) / alpha_std if alpha_std > 0 else 0
 
                     signal = StatisticalSignal(
                         strategy=ArbitrageStrategy.MARKET_NEUTRAL,
                         assets=[asset, market_proxy],
                         signal_type=signal_type,
-                        confidence=min(
-                            1.0, confidence / 3
-                        ),  # Lower confidence for market neutral
+                        confidence=min(1.0, confidence / 3),  # Lower confidence for market neutral
                         z_score=alpha / alpha_std if alpha_std > 0 else 0,
                         spread=0,
                         expected_return=expected_excess_return,
                         risk_score=abs(beta) / 2.0,
                         entry_price=[asset_price, market_price],
                         stop_loss=[
-                            asset_price * (1 - 0.04)
-                            if signal_type == SignalType.LONG
-                            else asset_price * (1 + 0.04),
-                            market_price * (1 - 0.02)
-                            if signal_type == SignalType.LONG
-                            else market_price * (1 + 0.02),
+                            asset_price * (1 - 0.04) if signal_type == SignalType.LONG else asset_price * (1 + 0.04),
+                            market_price * (1 - 0.02) if signal_type == SignalType.LONG else market_price * (1 + 0.02),
                         ],
                         take_profit=[
-                            asset_price * (1 + 0.03)
-                            if signal_type == SignalType.LONG
-                            else asset_price * (1 - 0.03),
-                            market_price * (1 + 0.01)
-                            if signal_type == SignalType.SHORT
-                            else market_price * (1 - 0.01),
+                            asset_price * (1 + 0.03) if signal_type == SignalType.LONG else asset_price * (1 - 0.03),
+                            market_price * (1 + 0.01) if signal_type == SignalType.SHORT else market_price * (1 - 0.01),
                         ],
                         position_size=[position_size, hedge_size],
                         metadata={
@@ -784,9 +719,7 @@ class AdvancedStatisticalArbitrage:
                         # Check for correlation divergence
                         recent_correlation = prices1.rolling(10).corr(prices2).iloc[-1]
 
-                        if (
-                            abs(recent_correlation - correlation) > 0.2
-                        ):  # Correlation breakdown
+                        if abs(recent_correlation - correlation) > 0.2:  # Correlation breakdown
                             # Calculate price ratio deviation
                             price_ratio = prices1.iloc[-1] / prices2.iloc[-1]
                             ratio_mean = (prices1 / prices2).rolling(30).mean().iloc[-1]
@@ -795,40 +728,30 @@ class AdvancedStatisticalArbitrage:
                             if abs(ratio_deviation) > 0.02:  # 2% deviation
                                 # Generate mean reversion signal
                                 if price_ratio > ratio_mean:
-                                    signal_type = (
-                                        SignalType.SHORT
-                                    )  # Short asset1, long asset2
+                                    signal_type = SignalType.SHORT  # Short asset1, long asset2
                                     position_sizes = [
                                         -self.max_position_size / 6,
                                         self.max_position_size / 6,
                                     ]
                                 else:
-                                    signal_type = (
-                                        SignalType.LONG
-                                    )  # Long asset1, short asset2
+                                    signal_type = SignalType.LONG  # Long asset1, short asset2
                                     position_sizes = [
                                         self.max_position_size / 6,
                                         -self.max_position_size / 6,
                                     ]
 
                                 # Expected return from ratio reversion
-                                expected_return = (
-                                    abs(price_ratio - ratio_mean) * ratio_mean * 0.5
-                                )
+                                expected_return = abs(price_ratio - ratio_mean) * ratio_mean * 0.5
 
                                 signal = StatisticalSignal(
                                     strategy=ArbitrageStrategy.CORRELATION_TRADING,
                                     assets=[asset1, asset2],
                                     signal_type=signal_type,
-                                    confidence=min(
-                                        1.0, abs(ratio_deviation) * 20
-                                    ),  # Scale deviation
-                                    z_score=ratio_deviation
-                                    / 0.01,  # Normalize to 1% = 1 Z-score
+                                    confidence=min(1.0, abs(ratio_deviation) * 20),  # Scale deviation
+                                    z_score=ratio_deviation / 0.01,  # Normalize to 1% = 1 Z-score
                                     spread=price_ratio - ratio_mean,
                                     expected_return=expected_return,
-                                    risk_score=abs(recent_correlation - correlation)
-                                    / 0.5,
+                                    risk_score=abs(recent_correlation - correlation) / 0.5,
                                     entry_price=[prices1.iloc[-1], prices2.iloc[-1]],
                                     stop_loss=[
                                         prices1.iloc[-1] * (1 + 0.03)
@@ -865,9 +788,7 @@ class AdvancedStatisticalArbitrage:
             logger.error(f"Correlation trading signal generation failed: {e}")
             return []
 
-    async def _filter_and_rank_signals(
-        self, signals: List[StatisticalSignal]
-    ) -> List[StatisticalSignal]:
+    async def _filter_and_rank_signals(self, signals: List[StatisticalSignal]) -> List[StatisticalSignal]:
         """Filter and rank trading signals by quality"""
         try:
             # Filter by minimum confidence
@@ -943,9 +864,7 @@ class AdvancedStatisticalArbitrage:
                     }
                 )
 
-                self.price_data[asset] = pd.concat(
-                    [self.price_data[asset], new_data], ignore_index=True
-                )
+                self.price_data[asset] = pd.concat([self.price_data[asset], new_data], ignore_index=True)
 
                 # Keep only last 500 data points
                 if len(self.price_data[asset]) > 500:
@@ -958,9 +877,7 @@ class AdvancedStatisticalArbitrage:
         """Get comprehensive performance report"""
         try:
             # Calculate strategy performance
-            strategy_performance = defaultdict(
-                lambda: {"signals": 0, "avg_confidence": 0, "avg_return": 0}
-            )
+            strategy_performance = defaultdict(lambda: {"signals": 0, "avg_confidence": 0, "avg_return": 0})
 
             for signal in self.signal_history[-100:]:  # Last 100 signals
                 strategy = signal.strategy.value
@@ -971,12 +888,8 @@ class AdvancedStatisticalArbitrage:
             # Calculate averages
             for strategy in strategy_performance:
                 if strategy_performance[strategy]["signals"] > 0:
-                    strategy_performance[strategy]["avg_confidence"] /= (
-                        strategy_performance[strategy]["signals"]
-                    )
-                    strategy_performance[strategy]["avg_return"] /= (
-                        strategy_performance[strategy]["signals"]
-                    )
+                    strategy_performance[strategy]["avg_confidence"] /= strategy_performance[strategy]["signals"]
+                    strategy_performance[strategy]["avg_return"] /= strategy_performance[strategy]["signals"]
 
             return {
                 "active_signals": len(self.active_signals),

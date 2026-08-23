@@ -1,18 +1,19 @@
 """Tests for statistical arbitrage strategies."""
 
-import pytest
 from datetime import datetime, timedelta
-import numpy as np
 from unittest.mock import Mock
 
+import numpy as np
+import pytest
+
+from src.core.orderbook import OrderBook, OrderBookLevel
 from src.core.statistical_arbitrage import (
-    StatisticalArbitrageDetector,
     MeanReversionStrategy,
     PairsTradingStrategy,
-    StatisticalArbitrageType,
+    StatisticalArbitrageDetector,
     StatisticalArbitrageOpportunity,
+    StatisticalArbitrageType,
 )
-from src.core.orderbook import OrderBook, OrderBookLevel
 
 
 class TestMeanReversionStrategy:
@@ -20,9 +21,7 @@ class TestMeanReversionStrategy:
 
     def setup_method(self):
         """Setup for each test method."""
-        self.strategy = MeanReversionStrategy(
-            lookback_period_days=30, min_confidence=0.7, z_score_threshold=2.0
-        )
+        self.strategy = MeanReversionStrategy(lookback_period_days=30, min_confidence=0.7, z_score_threshold=2.0)
 
     def test_price_history_update(self):
         """Test price history updates."""
@@ -83,9 +82,7 @@ class TestMeanReversionStrategy:
 
         # Current price significantly deviates (z-score > 2)
         current_price = 120.0
-        assert abs(
-            self.strategy.calculate_z_score(market_id, current_price)
-        ) >= self.strategy.z_score_threshold
+        assert abs(self.strategy.calculate_z_score(market_id, current_price)) >= self.strategy.z_score_threshold
 
         # Create mock orderbook
         orderbook = OrderBook(
@@ -94,9 +91,7 @@ class TestMeanReversionStrategy:
             asks=[OrderBookLevel(price=121, count=100, total=12100)],
         )
 
-        opportunities = self.strategy.find_opportunities(
-            {market_id: orderbook}, min_profit_cents=10
-        )
+        opportunities = self.strategy.find_opportunities({market_id: orderbook}, min_profit_cents=10)
 
         # Should find an opportunity
         assert len(opportunities) > 0
@@ -123,9 +118,7 @@ class TestMeanReversionStrategy:
             asks=[OrderBookLevel(price=102, count=100, total=10200)],
         )
 
-        opportunities = self.strategy.find_opportunities(
-            {market_id: orderbook}, min_profit_cents=10
-        )
+        opportunities = self.strategy.find_opportunities({market_id: orderbook}, min_profit_cents=10)
 
         # Should not find opportunities for normal price
         assert len(opportunities) == 0
@@ -136,9 +129,7 @@ class TestPairsTradingStrategy:
 
     def setup_method(self):
         """Setup for each test method."""
-        self.strategy = PairsTradingStrategy(
-            lookback_period_days=30, min_correlation=0.7
-        )
+        self.strategy = PairsTradingStrategy(lookback_period_days=30, min_correlation=0.7)
 
     def test_correlation_calculation(self):
         """Test correlation calculation between markets."""
@@ -203,9 +194,7 @@ class TestPairsTradingStrategy:
             self.strategy.update_price_history("market_A", price_A, 1000)
             self.strategy.update_price_history("market_B", price_B, 1100)
 
-        opportunities = self.strategy.find_opportunities(
-            orderbooks, min_profit_cents=100
-        )
+        opportunities = self.strategy.find_opportunities(orderbooks, min_profit_cents=100)
 
         # Should find opportunity if correlation is sufficient
         correlation = self.strategy.calculate_correlation("market_A", "market_B")
@@ -227,16 +216,10 @@ class TestPairsTradingStrategy:
 
         # Update with uncorrelated price history
         for i in range(20):
-            self.strategy.update_price_history(
-                "market_X", 100 + i * np.random.randn() * 5, 1000
-            )
-            self.strategy.update_price_history(
-                "market_Y", 80 + i * np.random.randn() * 3, 1100
-            )
+            self.strategy.update_price_history("market_X", 100 + i * np.random.randn() * 5, 1000)
+            self.strategy.update_price_history("market_Y", 80 + i * np.random.randn() * 3, 1100)
 
-        opportunities = self.strategy.find_opportunities(
-            orderbooks, min_profit_cents=100
-        )
+        opportunities = self.strategy.find_opportunities(orderbooks, min_profit_cents=100)
 
         # Should not find opportunities with low correlation
         assert len(opportunities) == 0
@@ -260,12 +243,8 @@ class TestStatisticalArbitrageDetector:
         """Test detector initialization."""
         assert "mean_reversion" in self.detector.strategies
         assert "pairs_trading" in self.detector.strategies
-        assert isinstance(
-            self.detector.strategies["mean_reversion"], MeanReversionStrategy
-        )
-        assert isinstance(
-            self.detector.strategies["pairs_trading"], PairsTradingStrategy
-        )
+        assert isinstance(self.detector.strategies["mean_reversion"], MeanReversionStrategy)
+        assert isinstance(self.detector.strategies["pairs_trading"], PairsTradingStrategy)
 
     def test_price_history_update(self):
         """Test price history updates across all strategies."""
@@ -302,25 +281,15 @@ class TestStatisticalArbitrageDetector:
             # Correlated prices for pairs trading
             price_1 = 100 + i * 2
             price_2 = 80 + i * 2
-            self.detector.strategies["mean_reversion"].update_price_history(
-                "market_1", price_1, 1000
-            )
-            self.detector.strategies["pairs_trading"].update_price_history(
-                "market_1", price_1, 1000
-            )
-            self.detector.strategies["pairs_trading"].update_price_history(
-                "market_2", price_2, 1100
-            )
+            self.detector.strategies["mean_reversion"].update_price_history("market_1", price_1, 1000)
+            self.detector.strategies["pairs_trading"].update_price_history("market_1", price_1, 1000)
+            self.detector.strategies["pairs_trading"].update_price_history("market_2", price_2, 1100)
 
             # Deviated price for mean reversion
             if i == 24:
-                self.detector.strategies["mean_reversion"].update_price_history(
-                    "market_2", 130, 1200
-                )
+                self.detector.strategies["mean_reversion"].update_price_history("market_2", 130, 1200)
 
-        opportunities = self.detector.find_opportunities(
-            orderbooks, min_profit_cents=50
-        )
+        opportunities = self.detector.find_opportunities(orderbooks, min_profit_cents=50)
 
         # Should find opportunities from configured strategies when data supports them
         if opportunities:
@@ -375,7 +344,7 @@ class TestStatisticalArbitrageOpportunity:
             expected_profit_cents=100,
         )
 
-        assert opp.is_profitable == True
+        assert opp.is_profitable
 
         opp_loss = StatisticalArbitrageOpportunity(
             id="test_loss",
@@ -384,7 +353,7 @@ class TestStatisticalArbitrageOpportunity:
             expected_profit_cents=-50,
         )
 
-        assert opp_loss.is_profitable == False
+        assert not opp_loss.is_profitable
 
     def test_profit_margin_percent(self):
         """Test profit margin percentage calculation."""

@@ -5,11 +5,11 @@ Manages $10-$15 trade size limits with comprehensive risk controls
 for small account trading with progressive scaling capabilities.
 """
 
+import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, Any
 from datetime import datetime, timezone
 from enum import Enum
-import logging
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -71,11 +71,7 @@ class DailyStats:
 
     @property
     def avg_profit_per_trade(self) -> float:
-        return (
-            self.daily_pnl_cents / self.trades_executed
-            if self.trades_executed > 0
-            else 0.0
-        )
+        return self.daily_pnl_cents / self.trades_executed if self.trades_executed > 0 else 0.0
 
     @property
     def fee_impact_percent(self) -> float:
@@ -95,13 +91,9 @@ class LimitedRiskManager:
         self.consecutive_wins = 0
         self._scaling_level = 0
 
-        logger.info(f"LimitedRiskManager initialized")
-        logger.info(
-            f"Trade size: ${config.min_trade_cents / 100:.2f}-${config.max_trade_cents / 100:.2f}"
-        )
-        logger.info(
-            f"Daily limits: {config.max_daily_trades} trades, ${config.max_daily_loss_cents / 100:.2f} loss"
-        )
+        logger.info("LimitedRiskManager initialized")
+        logger.info(f"Trade size: ${config.min_trade_cents / 100:.2f}-${config.max_trade_cents / 100:.2f}")
+        logger.info(f"Daily limits: {config.max_daily_trades} trades, ${config.max_daily_loss_cents / 100:.2f} loss")
 
     def check_auto_enable(self, account_balance_cents: int) -> bool:
         """Check if limited risk mode should auto-enable based on account balance."""
@@ -109,28 +101,22 @@ class LimitedRiskManager:
 
         if should_enable and not self.enabled:
             self.enabled = True
-            logger.info(
-                f"AUTO-ENABLED Limited Risk Mode: Balance ${account_balance_cents / 100:.2f} < threshold"
-            )
+            logger.info(f"AUTO-ENABLED Limited Risk Mode: Balance ${account_balance_cents / 100:.2f} < threshold")
 
         return self.enabled
 
-    def validate_trade_size(
-        self, quantity: int, price_cents: int
-    ) -> Tuple[bool, str, int]:
+    def validate_trade_size(self, quantity: int, price_cents: int) -> Tuple[bool, str, int]:
         """Validate that trade size is within $10-$15 range."""
         trade_value_cents = quantity * price_cents
 
         if trade_value_cents < self.config.min_trade_cents:
-            min_contracts = (
-                self.config.min_trade_cents + price_cents - 1
-            ) // price_cents
+            min_contracts = (self.config.min_trade_cents + price_cents - 1) // price_cents
             adjusted_value = min_contracts * price_cents
 
             if adjusted_value <= self.current_max_trade_cents:
                 return True, f"Adjusted to {min_contracts} contracts", min_contracts
             else:
-                return False, f"Cannot reach minimum $10", 0
+                return False, "Cannot reach minimum $10", 0
 
         if trade_value_cents > self.current_max_trade_cents:
             max_contracts = self.current_max_trade_cents // price_cents
@@ -160,21 +146,17 @@ class LimitedRiskManager:
             )
 
         if self.daily_stats.daily_pnl_cents <= -self.config.max_daily_loss_cents:
-            return False, RiskStatus.LOSS_LIMIT, f"Daily loss limit reached"
+            return False, RiskStatus.LOSS_LIMIT, "Daily loss limit reached"
 
         if self.config.cooldown_seconds > 0 and self.daily_stats.last_trade_time:
-            elapsed = (
-                datetime.now(timezone.utc) - self.daily_stats.last_trade_time
-            ).total_seconds()
+            elapsed = (datetime.now(timezone.utc) - self.daily_stats.last_trade_time).total_seconds()
             if elapsed < self.config.cooldown_seconds:
                 remaining = int(self.config.cooldown_seconds - elapsed)
                 return False, RiskStatus.COOLDOWN, f"Cooldown: {remaining}s"
 
         return True, RiskStatus.ALLOWED, "Trade allowed"
 
-    def calculate_fee_impact(
-        self, contracts: int, price_cents: int, spread_cents: int
-    ) -> Dict[str, Any]:
+    def calculate_fee_impact(self, contracts: int, price_cents: int, spread_cents: int) -> Dict[str, Any]:
         """Calculate fee impact on a potential trade using Kalshi formula."""
         price_dollars = price_cents / 100.0
 
@@ -185,11 +167,7 @@ class LimitedRiskManager:
         gross_profit_cents = contracts * spread_cents
         net_profit_cents = gross_profit_cents - total_fee_cents
 
-        fee_percent = (
-            (total_fee_cents / gross_profit_cents * 100)
-            if gross_profit_cents > 0
-            else 0
-        )
+        fee_percent = (total_fee_cents / gross_profit_cents * 100) if gross_profit_cents > 0 else 0
 
         return {
             "contracts": contracts,
@@ -203,21 +181,17 @@ class LimitedRiskManager:
             "fee_too_high": fee_percent > self.config.max_fee_percent_of_profit,
         }
 
-    def is_market_eligible(
-        self, market_id: str, daily_volume_cents: int = 0
-    ) -> Tuple[bool, str]:
+    def is_market_eligible(self, market_id: str, daily_volume_cents: int = 0) -> Tuple[bool, str]:
         """Check if a market is eligible for limited risk trading."""
         if market_id in self.config.excluded_markets:
-            return False, f"Market excluded"
+            return False, "Market excluded"
 
         if daily_volume_cents < self.config.illiquid_volume_threshold_cents:
-            return False, f"Insufficient volume"
+            return False, "Insufficient volume"
 
         return True, "Market eligible"
 
-    def record_trade(
-        self, pnl_cents: int, fee_cents: int, gross_profit_cents: int = 0
-    ) -> None:
+    def record_trade(self, pnl_cents: int, fee_cents: int, gross_profit_cents: int = 0) -> None:
         """Record a completed trade for tracking and progressive scaling."""
         self.daily_stats.trades_executed += 1
         self.daily_stats.daily_pnl_cents += pnl_cents
@@ -244,15 +218,11 @@ class LimitedRiskManager:
         total_trades = self.daily_stats.trades_won + self.daily_stats.trades_lost
 
         if total_trades >= self.config.scaling_threshold_trades:
-            if (
-                self.config.scaling_profitable_streak_required
-                and self.daily_stats.win_rate < 50
-            ):
+            if self.config.scaling_profitable_streak_required and self.daily_stats.win_rate < 50:
                 return
 
             potential_new_max = (
-                self.config.max_trade_cents
-                + (self._scaling_level + 1) * self.config.scaling_increment_cents
+                self.config.max_trade_cents + (self._scaling_level + 1) * self.config.scaling_increment_cents
             )
             new_max = min(potential_new_max, self.config.max_trade_cents_scaled)
 
@@ -268,9 +238,7 @@ class LimitedRiskManager:
         today = datetime.now(timezone.utc).date()
 
         if today != self.daily_stats.last_reset_date or force:
-            logger.info(
-                f"Reset daily stats. Previous: {self.daily_stats.trades_executed} trades"
-            )
+            logger.info(f"Reset daily stats. Previous: {self.daily_stats.trades_executed} trades")
             self.daily_stats = DailyStats()
             self.daily_stats.last_reset_date = today
             self.consecutive_wins = 0

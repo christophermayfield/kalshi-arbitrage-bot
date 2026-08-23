@@ -1,7 +1,7 @@
 import os
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
 from dataclasses import dataclass
+from typing import Any, Dict, Optional
 
 from src.utils.logging_utils import get_logger
 
@@ -45,7 +45,7 @@ class EnvironmentSecretsProvider(SecretsProvider):
 
 class HashiCorpVaultProvider(SecretsProvider):
     def __init__(self, url: str, token: str, mount_point: str = "secret"):
-        self.url = url.rstrip('/')
+        self.url = url.rstrip("/")
         self.token = token
         self.mount_point = mount_point
         self._cache: Dict[str, str] = {}
@@ -54,6 +54,7 @@ class HashiCorpVaultProvider(SecretsProvider):
 
     async def _fetch_secret(self, path: str) -> Dict[str, Any]:
         import httpx
+
         url = f"{self.url}/v1/{self.mount_point}/{path}"
         headers = {"X-Vault-Token": self.token}
 
@@ -64,6 +65,7 @@ class HashiCorpVaultProvider(SecretsProvider):
 
     def get(self, key: str) -> Optional[str]:
         import time
+
         if time.time() - self._last_cache_time > self._cache_timeout:
             self._cache.clear()
             self._last_cache_time = time.time()
@@ -72,12 +74,12 @@ class HashiCorpVaultProvider(SecretsProvider):
             return self._cache[key]
 
         try:
-            parts = key.split('.')
+            parts = key.split(".")
             if len(parts) == 2:
                 secret_path = parts[0]
                 secret_key = parts[1]
                 data = self._fetch_secret(secret_path)
-                value = data.get('data', {}).get(secret_key)
+                value = data.get("data", {}).get(secret_key)
                 if value:
                     self._cache[key] = value
                 return value
@@ -105,12 +107,12 @@ class AWSSecretsManagerProvider(SecretsProvider):
     def _fetch_all(self) -> None:
         try:
             import boto3
-            client = boto3.client('secretsmanager', region_name=self.region)
+
+            client = boto3.client("secretsmanager", region_name=self.region)
             response = client.get_secret_value(SecretId=self.secret_name)
-            secret = response['SecretString']
+            secret = response["SecretString"]
             self._cache = {
-                k.strip(): v.strip()
-                for k, v in (line.split('=', 1) for line in secret.split('\n') if '=' in line)
+                k.strip(): v.strip() for k, v in (line.split("=", 1) for line in secret.split("\n") if "=" in line)
             }
         except Exception as e:
             logger.error(f"Failed to fetch AWS secret: {e}")
@@ -135,13 +137,11 @@ class SecretsManager:
             self._provider = EnvironmentSecretsProvider()
         elif self.config.provider == "vault":
             self._provider = HashiCorpVaultProvider(
-                url=self.config.vault_url or "",
-                token=self.config.vault_token or ""
+                url=self.config.vault_url or "", token=self.config.vault_token or ""
             )
         elif self.config.provider == "aws":
             self._provider = AWSSecretsManagerProvider(
-                region=self.config.aws_region or "us-east-1",
-                secret_name=self.config.aws_secret_name or ""
+                region=self.config.aws_region or "us-east-1", secret_name=self.config.aws_secret_name or ""
             )
         else:
             self._provider = EnvironmentSecretsProvider()
@@ -161,10 +161,7 @@ class SecretsManager:
         return self._get_provider().get_all()
 
     def get_kalshi_credentials(self) -> Dict[str, str]:
-        return {
-            'api_key_id': self.get_required('API_KEY_ID'),
-            'private_key': self.get_required('PRIVATE_KEY')
-        }
+        return {"api_key_id": self.get_required("API_KEY_ID"), "private_key": self.get_required("PRIVATE_KEY")}
 
     def reload(self) -> None:
         self._provider = None
@@ -172,10 +169,10 @@ class SecretsManager:
 
 def create_secrets_manager(config: Dict[str, Any]) -> SecretsManager:
     secrets_config = SecretsConfig(
-        provider=config.get('provider', 'environment'),
-        vault_url=config.get('vault_url'),
-        vault_token=config.get('vault_token'),
-        aws_region=config.get('aws_region'),
-        aws_secret_name=config.get('aws_secret_name')
+        provider=config.get("provider", "environment"),
+        vault_url=config.get("vault_url"),
+        vault_token=config.get("vault_token"),
+        aws_region=config.get("aws_region"),
+        aws_secret_name=config.get("aws_secret_name"),
     )
     return SecretsManager(secrets_config)

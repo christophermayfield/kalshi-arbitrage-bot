@@ -3,34 +3,35 @@ Production Machine Learning Pipeline
 Professional ML pipeline with automated training, deployment, and monitoring
 """
 
-from typing import Dict, List, Any, Optional, Tuple, Union, Callable
+import asyncio
+import json
+import pickle
+import threading
+import uuid
+import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+
 import numpy as np
 import pandas as pd
-import pickle
-import json
-import asyncio
-import threading
-from pathlib import Path
-import uuid
-import warnings
 
 warnings.filterwarnings("ignore")
 
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-from sklearn.linear_model import LogisticRegression, LinearRegression
-from sklearn.model_selection import train_test_split, cross_val_score, GridSearchCV
-from sklearn.preprocessing import StandardScaler, LabelEncoder
-from sklearn.metrics import classification_report, mean_squared_error, r2_score
 import joblib
-from sklearn.pipeline import Pipeline
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.metrics import classification_report, mean_squared_error, r2_score
+from sklearn.model_selection import GridSearchCV, cross_val_score, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import LabelEncoder, StandardScaler
 
-from src.utils.logging_utils import get_logger
-from src.utils.config import Config
 from src.core.enhanced_ml_features import EnhancedFeatureExtractor, FeatureScaler
+from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("ml_pipeline")
 
@@ -209,22 +210,16 @@ class ModelRegistry:
                         training_history=[],
                         is_deployed=model_data.get("is_deployed", False),
                         deployed_version=model_data.get("deployed_version"),
-                        deployment_timestamp=datetime.fromisoformat(
-                            model_data["deployment_timestamp"]
-                        )
+                        deployment_timestamp=datetime.fromisoformat(model_data["deployment_timestamp"])
                         if model_data.get("deployment_timestamp")
                         else None,
                         training_data_hash=model_data.get("training_data_hash"),
                         feature_schema_hash=model_data.get("feature_schema_hash"),
                         prediction_count=model_data.get("prediction_count", 0),
-                        last_prediction_timestamp=datetime.fromisoformat(
-                            model_data["last_prediction_timestamp"]
-                        )
+                        last_prediction_timestamp=datetime.fromisoformat(model_data["last_prediction_timestamp"])
                         if model_data.get("last_prediction_timestamp")
                         else None,
-                        performance_degradation=model_data.get(
-                            "performance_degradation", 0.0
-                        ),
+                        performance_degradation=model_data.get("performance_degradation", 0.0),
                     )
 
                 # Load deployed models
@@ -294,9 +289,7 @@ class ModelRegistry:
                 self.models[config.model_id] = metadata
 
             self._save_registry()
-            logger.info(
-                f"Registered model: {config.model_id} (version {metadata.version})"
-            )
+            logger.info(f"Registered model: {config.model_id} (version {metadata.version})")
 
             return metadata
 
@@ -380,12 +373,8 @@ class ModelTrainer:
         self.model_factory = ModelFactory()
 
         # Configuration
-        self.max_concurrent_training = self.training_config.get(
-            "max_concurrent_training", 2
-        )
-        self.enable_hyperparameter_optimization = self.training_config.get(
-            "enable_hyperparameter_optimization", True
-        )
+        self.max_concurrent_training = self.training_config.get("max_concurrent_training", 2)
+        self.enable_hyperparameter_optimization = self.training_config.get("enable_hyperparameter_optimization", True)
 
         logger.info("Model trainer initialized")
 
@@ -407,9 +396,7 @@ class ModelTrainer:
                 raise Exception(f"Model {config.model_id} is already training")
 
             # Start training
-            training_task = asyncio.create_task(
-                self._train_model_async(config, training_data, validation_data)
-            )
+            training_task = asyncio.create_task(self._train_model_async(config, training_data, validation_data))
 
             self.active_training[config.model_id] = training_task
 
@@ -454,9 +441,7 @@ class ModelTrainer:
                 raise ValueError("Training data is empty")
 
             if config.target_column not in training_data.columns:
-                raise ValueError(
-                    f"Target column {config.target_column} not found in training data"
-                )
+                raise ValueError(f"Target column {config.target_column} not found in training data")
 
             # Prepare features and target
             X, y = self._prepare_data(training_data, config)
@@ -479,9 +464,7 @@ class ModelTrainer:
 
             # Hyperparameter optimization
             if self.enable_hyperparameter_optimization:
-                pipeline = await self._optimize_hyperparameters(
-                    pipeline, X_train, y_train, config
-                )
+                pipeline = await self._optimize_hyperparameters(pipeline, X_train, y_train, config)
 
             # Train model
             pipeline.fit(X_train, y_train)
@@ -502,16 +485,12 @@ class ModelTrainer:
             result.cv_std_score = cv_std
 
             # Calculate feature importance
-            result.feature_importance = self._calculate_feature_importance(
-                pipeline, config
-            )
+            result.feature_importance = self._calculate_feature_importance(pipeline, config)
 
             # Detailed evaluation
             if config.model_type == ModelType.CLASSIFICATION:
                 y_pred = pipeline.predict(X_val)
-                result.classification_report = classification_report(
-                    y_val, y_pred, output_dict=True
-                )
+                result.classification_report = classification_report(y_val, y_pred, output_dict=True)
             else:
                 y_pred = pipeline.predict(X_val)
                 result.regression_metrics = {
@@ -528,29 +507,21 @@ class ModelTrainer:
                 await self._save_model(pipeline, config, result)
 
             # Update training duration
-            result.training_duration_seconds = (
-                datetime.now() - start_time
-            ).total_seconds()
+            result.training_duration_seconds = (datetime.now() - start_time).total_seconds()
 
-            logger.info(
-                f"Model training completed: {config.model_id}, score: {val_score:.3f}"
-            )
+            logger.info(f"Model training completed: {config.model_id}, score: {val_score:.3f}")
 
             return result
 
         except Exception as e:
             result.status = ModelStatus.FAILED
             result.error_message = str(e)
-            result.training_duration_seconds = (
-                datetime.now() - start_time
-            ).total_seconds()
+            result.training_duration_seconds = (datetime.now() - start_time).total_seconds()
 
             logger.error(f"Model training failed: {e}")
             return result
 
-    def _prepare_data(
-        self, data: pd.DataFrame, config: ModelConfig
-    ) -> Tuple[pd.DataFrame, pd.Series]:
+    def _prepare_data(self, data: pd.DataFrame, config: ModelConfig) -> Tuple[pd.DataFrame, pd.Series]:
         """Prepare features and target"""
         try:
             # Extract features
@@ -622,9 +593,7 @@ class ModelTrainer:
                 pipeline,
                 param_grid,
                 cv=config.cv_folds,
-                scoring="accuracy"
-                if config.model_type == ModelType.CLASSIFICATION
-                else "r2",
+                scoring="accuracy" if config.model_type == ModelType.CLASSIFICATION else "r2",
                 n_jobs=-1,
                 verbose=0,
             )
@@ -641,9 +610,7 @@ class ModelTrainer:
             logger.error(f"Hyperparameter optimization failed: {e}")
             return pipeline
 
-    def _calculate_feature_importance(
-        self, pipeline: Pipeline, config: ModelConfig
-    ) -> Dict[str, float]:
+    def _calculate_feature_importance(self, pipeline: Pipeline, config: ModelConfig) -> Dict[str, float]:
         """Calculate feature importance"""
         try:
             # Get trained model
@@ -659,9 +626,7 @@ class ModelTrainer:
                 importance_dict = dict(zip(feature_names, model.feature_importances_))
 
                 # Sort by importance
-                importance_dict = dict(
-                    sorted(importance_dict.items(), key=lambda x: x[1], reverse=True)
-                )
+                importance_dict = dict(sorted(importance_dict.items(), key=lambda x: x[1], reverse=True))
 
                 return importance_dict
             else:
@@ -679,9 +644,7 @@ class ModelTrainer:
         except Exception:
             return []
 
-    def _validate_model(
-        self, result: TrainingResult, config: ModelConfig
-    ) -> ModelStatus:
+    def _validate_model(self, result: TrainingResult, config: ModelConfig) -> ModelStatus:
         """Validate model performance"""
         try:
             # Check minimum performance thresholds
@@ -695,9 +658,7 @@ class ModelTrainer:
             # Check for overfitting
             overfitting_ratio = result.train_score / max(0.001, result.validation_score)
             if overfitting_ratio > config.max_overfitting_ratio:
-                logger.warning(
-                    f"Model may be overfitting: train/val ratio = {overfitting_ratio:.2f}"
-                )
+                logger.warning(f"Model may be overfitting: train/val ratio = {overfitting_ratio:.2f}")
 
             return ModelStatus.VALIDATED
 
@@ -705,9 +666,7 @@ class ModelTrainer:
             logger.error(f"Model validation failed: {e}")
             return ModelStatus.FAILED
 
-    async def _save_model(
-        self, pipeline: Pipeline, config: ModelConfig, result: TrainingResult
-    ) -> None:
+    async def _save_model(self, pipeline: Pipeline, config: ModelConfig, result: TrainingResult) -> None:
         """Save trained model"""
         try:
             # Create model directory
@@ -715,10 +674,7 @@ class ModelTrainer:
             model_dir.mkdir(parents=True, exist_ok=True)
 
             # Save pipeline
-            model_path = (
-                model_dir
-                / f"model_v{self.registry.get_model(config.model_id).version}.joblib"
-            )
+            model_path = model_dir / f"model_v{self.registry.get_model(config.model_id).version}.joblib"
             joblib.dump(pipeline, model_path)
             result.model_path = str(model_path)
 
@@ -726,18 +682,12 @@ class ModelTrainer:
             if "preprocessor" in pipeline.named_steps:
                 preprocessor = pipeline.named_steps["preprocessor"]
                 if hasattr(preprocessor, "scalers_"):
-                    scaler_path = (
-                        model_dir
-                        / f"scaler_v{self.registry.get_model(config.model_id).version}.joblib"
-                    )
+                    scaler_path = model_dir / f"scaler_v{self.registry.get_model(config.model_id).version}.joblib"
                     joblib.dump(preprocessor, scaler_path)
                     result.scaler_path = str(scaler_path)
 
             # Save metadata
-            metadata_path = (
-                model_dir
-                / f"metadata_v{self.registry.get_model(config.model_id).version}.json"
-            )
+            metadata_path = model_dir / f"metadata_v{self.registry.get_model(config.model_id).version}.json"
             metadata = {
                 "model_config": config.__dict__,
                 "training_result": {
@@ -810,15 +760,9 @@ class ProductionMLPipeline:
         self.model_monitor: Optional[asyncio.Task] = None
 
         # Configuration
-        self.enable_automated_training = self.pipeline_config.get(
-            "enable_automated_training", True
-        )
-        self.training_check_interval_hours = self.pipeline_config.get(
-            "training_check_interval_hours", 6
-        )
-        self.enable_performance_monitoring = self.pipeline_config.get(
-            "enable_performance_monitoring", True
-        )
+        self.enable_automated_training = self.pipeline_config.get("enable_automated_training", True)
+        self.training_check_interval_hours = self.pipeline_config.get("training_check_interval_hours", 6)
+        self.enable_performance_monitoring = self.pipeline_config.get("enable_performance_monitoring", True)
 
         logger.info("Production ML pipeline initialized")
 
@@ -829,15 +773,11 @@ class ProductionMLPipeline:
 
             # Start automated training scheduler
             if self.enable_automated_training:
-                self.training_scheduler = asyncio.create_task(
-                    self._training_scheduler_loop()
-                )
+                self.training_scheduler = asyncio.create_task(self._training_scheduler_loop())
 
             # Start performance monitor
             if self.enable_performance_monitoring:
-                self.model_monitor = asyncio.create_task(
-                    self._performance_monitor_loop()
-                )
+                self.model_monitor = asyncio.create_task(self._performance_monitor_loop())
 
             logger.info("Production ML pipeline started")
 
@@ -870,9 +810,7 @@ class ProductionMLPipeline:
         """Train and deploy a model"""
         try:
             # Train model
-            result = await self.trainer.train_model(
-                config, training_data, validation_data
-            )
+            result = await self.trainer.train_model(config, training_data, validation_data)
 
             # Deploy if training successful
             if result.status == ModelStatus.VALIDATED and config.auto_deploy:
@@ -975,9 +913,7 @@ class ProductionMLPipeline:
 
                     # Rollback if significant degradation
                     if degradation > 0.2:  # 20% degradation
-                        logger.warning(
-                            f"Model {model_id} performance degraded: {degradation:.1%}"
-                        )
+                        logger.warning(f"Model {model_id} performance degraded: {degradation:.1%}")
 
                         # Check rollback policy
                         model_config = self._get_model_config(model_id)
@@ -996,15 +932,10 @@ class ProductionMLPipeline:
         try:
             # Check time-based retraining
             if metadata.updated_at:
-                hours_since_update = (
-                    datetime.now() - metadata.updated_at
-                ).total_seconds() / 3600
+                hours_since_update = (datetime.now() - metadata.updated_at).total_seconds() / 3600
                 model_config = self._get_model_config(metadata.model_id)
 
-                if (
-                    model_config
-                    and hours_since_update >= model_config.retrain_interval_hours
-                ):
+                if model_config and hours_since_update >= model_config.retrain_interval_hours:
                     return True
 
             return False

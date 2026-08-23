@@ -5,10 +5,10 @@ Analytics and monitoring for limited risk trading mode.
 Provides real-time dashboard data and performance tracking.
 """
 
-from typing import Dict, List, Any, Optional
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-import logging
+from typing import Any, Dict, List, Optional
 
 from src.core.limited_risk_manager import LimitedRiskManager
 
@@ -58,9 +58,7 @@ class LimitedRiskMetrics:
         net_profit_cents: int,
     ) -> None:
         """Record a completed trade."""
-        fee_percent = (
-            (fees_cents / gross_profit_cents * 100) if gross_profit_cents > 0 else 0
-        )
+        fee_percent = (fees_cents / gross_profit_cents * 100) if gross_profit_cents > 0 else 0
 
         record = TradeRecord(
             timestamp=datetime.now(timezone.utc),
@@ -89,8 +87,7 @@ class LimitedRiskMetrics:
                 "executed": stats.trades_executed,
                 "won": stats.trades_won,
                 "lost": stats.trades_lost,
-                "remaining": self.risk_manager.config.max_daily_trades
-                - stats.trades_executed,
+                "remaining": self.risk_manager.config.max_daily_trades - stats.trades_executed,
                 "win_rate": round(stats.win_rate, 1),
             },
             "profit_loss": {
@@ -108,8 +105,7 @@ class LimitedRiskMetrics:
                 "max_trades": self.risk_manager.config.max_daily_trades,
                 "max_loss_cents": self.risk_manager.config.max_daily_loss_cents,
                 "current_drawdown_cents": max(0, -stats.daily_pnl_cents),
-                "remaining_loss_cents": self.risk_manager.config.max_daily_loss_cents
-                - max(0, -stats.daily_pnl_cents),
+                "remaining_loss_cents": self.risk_manager.config.max_daily_loss_cents - max(0, -stats.daily_pnl_cents),
             },
             "scaling": {
                 "current_level": self.risk_manager._scaling_level,
@@ -117,9 +113,7 @@ class LimitedRiskMetrics:
                 "base_max_cents": self.risk_manager.config.max_trade_cents,
                 "threshold_trades": self.risk_manager.config.scaling_threshold_trades,
                 "progress": min(
-                    stats.trades_executed
-                    / self.risk_manager.config.scaling_threshold_trades
-                    * 100,
+                    stats.trades_executed / self.risk_manager.config.scaling_threshold_trades * 100,
                     100,
                 ),
             },
@@ -159,38 +153,25 @@ class LimitedRiskMetrics:
         total_net_pnl = sum(t.net_profit_cents for t in recent_trades)
         total_fees = sum(t.fees_cents for t in recent_trades)
 
-        avg_win = (
-            sum(t.net_profit_cents for t in winning_trades) / len(winning_trades)
-            if winning_trades
-            else 0
-        )
-        avg_loss = (
-            sum(t.net_profit_cents for t in losing_trades) / len(losing_trades)
-            if losing_trades
-            else 0
-        )
+        avg_win = sum(t.net_profit_cents for t in winning_trades) / len(winning_trades) if winning_trades else 0
+        avg_loss = sum(t.net_profit_cents for t in losing_trades) / len(losing_trades) if losing_trades else 0
 
         return {
             "period_days": days,
             "total_trades": total_trades,
             "winning_trades": len(winning_trades),
             "losing_trades": len(losing_trades),
-            "win_rate": round(len(winning_trades) / total_trades * 100, 1)
-            if total_trades > 0
-            else 0,
+            "win_rate": round(len(winning_trades) / total_trades * 100, 1) if total_trades > 0 else 0,
             "total_net_pnl_dollars": round(total_net_pnl / 100, 2),
             "total_fees_dollars": round(total_fees / 100, 2),
             "avg_win_dollars": round(avg_win / 100, 2),
             "avg_loss_dollars": round(avg_loss / 100, 2),
             "profit_factor": abs(
-                sum(t.net_profit_cents for t in winning_trades)
-                / sum(t.net_profit_cents for t in losing_trades)
+                sum(t.net_profit_cents for t in winning_trades) / sum(t.net_profit_cents for t in losing_trades)
             )
             if losing_trades and sum(t.net_profit_cents for t in losing_trades) != 0
             else float("inf"),
-            "avg_fee_percent": round(
-                sum(t.fee_percent for t in recent_trades) / len(recent_trades), 1
-            )
+            "avg_fee_percent": round(sum(t.fee_percent for t in recent_trades) / len(recent_trades), 1)
             if recent_trades
             else 0,
         }
@@ -205,9 +186,7 @@ class LimitedRiskMetrics:
         if stats.trades_executed >= config.max_daily_trades * 0.8:
             alerts.append(
                 {
-                    "level": "warning"
-                    if stats.trades_executed < config.max_daily_trades
-                    else "critical",
+                    "level": "warning" if stats.trades_executed < config.max_daily_trades else "critical",
                     "type": "trade_limit",
                     "message": f"Trade limit: {stats.trades_executed}/{config.max_daily_trades} trades used",
                 }

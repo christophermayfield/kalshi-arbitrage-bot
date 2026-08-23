@@ -3,10 +3,11 @@ Backtesting Framework - Test strategies on historical data.
 """
 
 import asyncio
-from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from typing import Any, Dict, List, Optional
+
 import numpy as np
 import pandas as pd
 
@@ -137,9 +138,7 @@ class BacktestEngine:
         profitable = [p for p in profits if p > 0]
         losing = [p for p in profits if p < 0]
 
-        total_return = (
-            self.equity - self.config.initial_capital
-        ) / self.config.initial_capital
+        total_return = (self.equity - self.config.initial_capital) / self.config.initial_capital
 
         returns_array = np.array(profits) / self.config.initial_capital
         if len(returns_array) > 1 and np.std(returns_array) > 0:

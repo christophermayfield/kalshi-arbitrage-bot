@@ -1,6 +1,6 @@
 # Strategy modules
-from .pairs_discovery import PairsDiscovery, MarketPair
-from .backtesting import BacktestEngine, BacktestResult, BacktestConfig
+from .backtesting import BacktestConfig, BacktestEngine, BacktestResult
+from .pairs_discovery import MarketPair, PairsDiscovery
 
 __all__ = [
     "PairsDiscovery",

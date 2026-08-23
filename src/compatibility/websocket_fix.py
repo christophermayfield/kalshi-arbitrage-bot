@@ -4,12 +4,12 @@
 # The issue: The websockets module has changed significantly in newer Python versions
 # This fix provides backward compatibility while maintaining functionality
 
-import sys
 import asyncio
 import json
 import logging
-from typing import Any, Dict, Optional
+import sys
 from datetime import datetime
+from typing import Any, Dict, Optional
 
 # Try importing from the updated websockets module first
 try:
@@ -28,9 +28,7 @@ except ImportError:
     except ImportError:
         # Final fallback - basic implementation
         LEGACY_WEBSOCKETS = False
-        logging.warning(
-            "websockets module not available - WebSocket functionality will be limited"
-        )
+        logging.warning("websockets module not available - WebSocket functionality will be limited")
         WebSocketClient = None
         WebSocketServerProtocol = None
 
@@ -56,7 +54,7 @@ class UnifiedWebSocketClient:
         else:
             raise ImportError("WebSocket client not available")
 
-    async def connect(self):
+    async def connect(self, **kwargs):
         """Connect to WebSocket server"""
         try:
             if self._client:

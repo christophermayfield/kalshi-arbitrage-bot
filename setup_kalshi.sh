@@ -8,7 +8,7 @@ echo "=================================="
 echo ""
 
 # Check if we're in the correct directory
-if [ ! -f "src/clients/kalexi_client.py" ]; then
+if [ ! -f "src/clients/kalshi_client.py" ]; then
     echo "❌ Error: Please run this script from the arbitrage_bot project root directory"
     exit 1
 fi
@@ -78,7 +78,7 @@ import sys
 sys.path.append('.')
 
 try:
-    from src.clients.kalexi_client import KalshiClient
+    from src.clients.kalshi_client import KalshiClient
     from src.utils.config import Config
     
     print("🔑 Testing Kalshi API connection...")

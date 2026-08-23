@@ -1,8 +1,20 @@
 kalshi:
   api_key_id: "YOUR_API_KEY_ID"
   private_key_path: "~/.kalshi/private-key.pem"
+  # Sandbox: https://api-sandbox.elections.kalshi.com
+  # Demo:     https://demo-api.kalshi.co
   base_url: "https://demo-api.kalshi.co"
   demo_mode: true
+
+# Production hardening (circuit breakers, retries, graceful shutdown)
+hardening:
+  enabled: true
+  rate_limit_calls: 100
+  rate_limit_window: 60
+  retry_max: 3
+  retry_base_delay: 1.0
+  retry_max_delay: 60.0
+  state_file: "data/bot_state.json"
 
 trading:
   paper_mode: true
@@ -121,6 +133,27 @@ redis:
   enabled: false
   host: "localhost"
   port: 6379
+
+# Limited risk mode for small accounts (auto-enables below balance threshold)
+limited_risk:
+  enabled: false
+  auto_enable_balance_cents: 100000
+  min_trade_cents: 500
+  max_trade_cents: 7500
+  max_daily_trades: 15
+  max_daily_loss_cents: 7500
+  cooldown_seconds: 30
+  require_confirmation: false
+  min_profit_after_fees_cents: 25
+  max_fee_percent_of_profit: 50.0
+  illiquid_volume_threshold_cents: 100000
+  progressive_scaling:
+    enabled: true
+    threshold_trades: 10
+    profitable_streak_required: true
+    increment_cents: 500
+    max_trade_cents: 10000
+  excluded_markets: []
 
 websocket:
   enabled: false
@@ -293,7 +326,7 @@ multi_exchange:
       rate_limit_rps: 5
       commission_rate: 0.02
     
-  predictit:
+    predictit:
       enabled: false
       api_base_url: "https://api.predictit.com"
       api_key: "YOUR_PREDICTIT_API_KEY"
@@ -302,7 +335,7 @@ multi_exchange:
       supports_trading: false
       rate_limit_rps: 3
       commission_rate: 0.015
-    
+
     augur:
       enabled: false
       api_base_url: "https://www.augur.com"
@@ -312,8 +345,8 @@ multi_exchange:
       supports_trading: false
       rate_limit_rps: 2
       commission_rate: 0.025
-  
-  olympus:
+
+    olympus:
       enabled: false
       api_base_url: "https://api.olympus.com"
       api_key: "YOUR_OLYMPUS_API_KEY"
@@ -322,7 +355,8 @@ multi_exchange:
       supports_trading: false
       rate_limit_rps: 4
       commission_rate: 0.01
-      betfair:
+
+    betfair:
       enabled: false
       api_base_url: "https://api.betfair.com"
       api_key: "YOUR_BETFAIR_API_KEY"

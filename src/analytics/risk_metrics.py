@@ -2,11 +2,12 @@
 Advanced Risk Metrics - VaR, CVaR, and stress testing.
 """
 
-import numpy as np
-from typing import Dict, List, Optional, Any
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from collections import deque
+from typing import Any, Dict, List, Optional
+
+import numpy as np
 
 from src.utils.logging_utils import get_logger
 
@@ -42,9 +43,7 @@ class RiskAnalyzer:
         """Add a return observation."""
         self._returns_history.append(return_pct)
 
-    def add_portfolio_value(
-        self, value: float, timestamp: Optional[datetime] = None
-    ) -> None:
+    def add_portfolio_value(self, value: float, timestamp: Optional[datetime] = None) -> None:
         """Add a portfolio value observation."""
         self._portfolio_values.append((timestamp or datetime.now(timezone.utc), value))
 

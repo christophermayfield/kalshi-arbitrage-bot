@@ -1,9 +1,10 @@
-import time
 import base64
 import json
-import requests
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
+import requests
 
 from src.utils.config import Config
 from src.utils.logging_utils import get_logger
@@ -26,9 +27,7 @@ class KalshiClient:
         self.demo_mode = config.get("kalshi.demo_mode", True)
 
         self.session = requests.Session()
-        self.session.headers.update(
-            {"Content-Type": "application/json", "Accept": "application/json"}
-        )
+        self.session.headers.update({"Content-Type": "application/json", "Accept": "application/json"})
 
         self._private_key: Optional[str] = None
         self._load_private_key()
@@ -47,9 +46,9 @@ class KalshiClient:
             return ""
 
         try:
+            from cryptography.hazmat.backends import default_backend
             from cryptography.hazmat.primitives import hashes, serialization
             from cryptography.hazmat.primitives.asymmetric import padding
-            from cryptography.hazmat.backends import default_backend
 
             private_key = serialization.load_pem_private_key(
                 self._private_key.encode(), password=None, backend=default_backend()
@@ -104,9 +103,7 @@ class KalshiClient:
         headers = {**self.session.headers, **auth_headers}
 
         try:
-            response = self.session.request(
-                method=method, url=url, headers=headers, params=params, data=body_str
-            )
+            response = self.session.request(method=method, url=url, headers=headers, params=params, data=body_str)
             response.raise_for_status()
             return response.json()
         except requests.RequestException as e:
@@ -135,17 +132,11 @@ class KalshiClient:
     def get_market_orderbook(self, market_id: str) -> Dict[str, Any]:
         return self._request("GET", f"/trade-api/v2/markets/{market_id}/orderbook")
 
-    def get_market_candlesticks(
-        self, market_id: str, interval: str = "1m", limit: int = 100
-    ) -> Dict[str, Any]:
+    def get_market_candlesticks(self, market_id: str, interval: str = "1m", limit: int = 100) -> Dict[str, Any]:
         params = {"interval": interval, "limit": limit}
-        return self._request(
-            "GET", f"/trade-api/v2/markets/{market_id}/candlesticks", params=params
-        )
+        return self._request("GET", f"/trade-api/v2/markets/{market_id}/candlesticks", params=params)
 
-    def get_trades(
-        self, market_id: Optional[str] = None, limit: int = 100
-    ) -> Dict[str, Any]:
+    def get_trades(self, market_id: Optional[str] = None, limit: int = 100) -> Dict[str, Any]:
         params = {"limit": limit}
         if market_id:
             params["market_id"] = market_id
@@ -165,14 +156,10 @@ class KalshiClient:
         return self._request("GET", "/trade-api/v2/events", params=params)
 
     def get_series(self, series_id: Optional[str] = None) -> Dict[str, Any]:
-        path = (
-            f"/trade-api/v2/series/{series_id}" if series_id else "/trade-api/v2/series"
-        )
+        path = f"/trade-api/v2/series/{series_id}" if series_id else "/trade-api/v2/series"
         return self._request("GET", path)
 
-    def create_order(
-        self, market_id: str, side: str, order_type: str, price: int, count: int
-    ) -> Dict[str, Any]:
+    def create_order(self, market_id: str, side: str, order_type: str, price: int, count: int) -> Dict[str, Any]:
         body = {
             "market_id": market_id,
             "side": side,
@@ -183,9 +170,7 @@ class KalshiClient:
         return self._request("POST", "/trade-api/v2/orders", body=body)
 
     def batch_create_orders(self, orders: List[Dict]) -> Dict[str, Any]:
-        return self._request(
-            "POST", "/trade-api/v2/orders/batch", body={"orders": orders}
-        )
+        return self._request("POST", "/trade-api/v2/orders/batch", body={"orders": orders})
 
     def cancel_order(self, order_id: str) -> Dict[str, Any]:
         return self._request("DELETE", f"/trade-api/v2/orders/{order_id}")
@@ -212,9 +197,7 @@ class KalshiClient:
     def get_balance(self) -> Dict[str, Any]:
         return self._request("GET", "/trade-api/v2/portfolio/balance")
 
-    def get_fills(
-        self, market_id: Optional[str] = None, limit: int = 100
-    ) -> Dict[str, Any]:
+    def get_fills(self, market_id: Optional[str] = None, limit: int = 100) -> Dict[str, Any]:
         params = {"limit": limit}
         if market_id:
             params["market_id"] = market_id

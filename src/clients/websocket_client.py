@@ -1,9 +1,9 @@
 import asyncio
-import json
 import base64
+import json
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Optional, Set, TYPE_CHECKING
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Set
 
 import websockets
 from websockets.exceptions import ConnectionClosed, WebSocketException
@@ -29,7 +29,7 @@ class WebSocketClient:
         uri: str,
         reconnect_delay: float = 5.0,
         heartbeat_interval: float = 30.0,
-        subscriptions: Optional[Set[str]] = None
+        subscriptions: Optional[Set[str]] = None,
     ):
         self.uri = uri
         self.reconnect_delay = reconnect_delay
@@ -48,9 +48,7 @@ class WebSocketClient:
 
         try:
             self._websocket = await websockets.connect(
-                self.uri,
-                ping_interval=self.heartbeat_interval,
-                ping_timeout=10.0
+                self.uri, ping_interval=self.heartbeat_interval, ping_timeout=10.0
             )
             self._running = True
             logger.info(f"Connected to {self.uri}")
@@ -105,8 +103,8 @@ class WebSocketClient:
     async def _handle_message(self, raw_message: str) -> None:
         try:
             message = json.loads(raw_message)
-            msg_type = message.get('type', 'unknown')
-            data = message.get('data', {})
+            msg_type = message.get("type", "unknown")
+            data = message.get("data", {})
 
             ws_message = WebSocketMessage(type=msg_type, data=data)
 
@@ -155,10 +153,7 @@ class WebSocketClient:
             self.subscriptions.add(channel)
 
         if self._websocket and self._websocket.open:
-            await self._websocket.send(json.dumps({
-                'type': 'subscribe',
-                'channel': channel
-            }))
+            await self._websocket.send(json.dumps({"type": "subscribe", "channel": channel}))
             logger.info(f"Subscribed to {channel}")
             return True
         return False
@@ -168,10 +163,7 @@ class WebSocketClient:
             self.subscriptions.discard(channel)
 
         if self._websocket and self._websocket.open:
-            await self._websocket.send(json.dumps({
-                'type': 'unsubscribe',
-                'channel': channel
-            }))
+            await self._websocket.send(json.dumps({"type": "unsubscribe", "channel": channel}))
             logger.info(f"Unsubscribed from {channel}")
             return True
         return False
@@ -182,6 +174,7 @@ class WebSocketClient:
                 self._handlers[message_type] = set()
             self._handlers[message_type].add(func)
             return func
+
         return decorator
 
     def off(self, message_type: str, handler: Callable) -> None:
@@ -190,10 +183,7 @@ class WebSocketClient:
 
     async def get_message(self, timeout: float = 1.0) -> Optional[WebSocketMessage]:
         try:
-            return await asyncio.wait_for(
-                self._message_queue.get(),
-                timeout=timeout
-            )
+            return await asyncio.wait_for(self._message_queue.get(), timeout=timeout)
         except asyncio.TimeoutError:
             return None
 
@@ -206,12 +196,7 @@ class KalshiWebSocketClient(WebSocketClient):
     MARKET_DATA_URI = "wss://api.kalshi.com/trade-api/ws/v2/market"
     USER_DATA_URI = "wss://api.kalshi.com/trade-api/ws/v2/user"
 
-    def __init__(
-        self,
-        base_url: str = "https://api.kalshi.com",
-        demo: bool = True,
-        **kwargs
-    ):
+    def __init__(self, base_url: str = "https://api.kalshi.com", demo: bool = True, **kwargs):
         uri = f"{base_url}/trade-api/ws/v2/market"
         if demo:
             uri = f"{base_url.replace('api', 'demo-api')}/trade-api/ws/v2/market"
@@ -231,39 +216,35 @@ class KalshiWebSocketClient(WebSocketClient):
             raise ValueError("API credentials not set")
 
         auth_message = {
-            'type': 'auth',
-            'api_key_id': self._api_key_id,
-            'timestamp': str(int(datetime.now(timezone.utc).timestamp() * 1000))
+            "type": "auth",
+            "api_key_id": self._api_key_id,
+            "timestamp": str(int(datetime.now(timezone.utc).timestamp() * 1000)),
         }
 
-        message_str = auth_message['timestamp']
+        message_str = auth_message["timestamp"]
         private_key = self._private_key
 
         try:
+            from cryptography.hazmat.backends import default_backend
             from cryptography.hazmat.primitives import hashes, serialization
             from cryptography.hazmat.primitives.asymmetric import padding
-            from cryptography.hazmat.backends import default_backend
 
             private_key_obj = serialization.load_pem_private_key(
-                private_key.encode(),
-                password=None,
-                backend=default_backend()
+                private_key.encode(), password=None, backend=default_backend()
             )
 
-            if not hasattr(private_key_obj, 'sign'):
+            if not hasattr(private_key_obj, "sign"):
                 raise ValueError("Private key does not support signing")
 
             from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
+
             if isinstance(private_key_obj, RSAPrivateKey):
                 signature = private_key_obj.sign(
                     message_str.encode(),
-                    padding.PSS(
-                        mgf=padding.MGF1(hashes.SHA256()),
-                        salt_length=padding.PSS.MAX_LENGTH
-                    ),
-                    hashes.SHA256()
+                    padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.MAX_LENGTH),
+                    hashes.SHA256(),
                 )
-                auth_message['signature'] = base64.b64encode(signature).decode()
+                auth_message["signature"] = base64.b64encode(signature).decode()
             else:
                 raise ValueError("Unsupported private key type for signing")
 

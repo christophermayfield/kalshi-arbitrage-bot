@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
-from enum import Enum
 from datetime import datetime
+from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class OrderSide(Enum):
@@ -52,15 +52,11 @@ class OrderBook:
     @classmethod
     def from_api_response(cls, data: Dict[str, Any]) -> "OrderBook":
         bids = [
-            OrderBookLevel(
-                price=int(b["price"]), count=int(b["count"]), total=int(b["total"])
-            )
+            OrderBookLevel(price=int(b["price"]), count=int(b["count"]), total=int(b["total"]))
             for b in data.get("bids", [])
         ]
         asks = [
-            OrderBookLevel(
-                price=int(a["price"]), count=int(a["count"]), total=int(a["total"])
-            )
+            OrderBookLevel(price=int(a["price"]), count=int(a["count"]), total=int(a["total"]))
             for a in data.get("asks", [])
         ]
         return cls(
@@ -78,11 +74,7 @@ class OrderBook:
         return self.asks[0] if self.asks else None
 
     def get_mid_price(self) -> Optional[float]:
-        return (
-            (self.bids[0].price + self.asks[0].price) / 2.0
-            if self.bids and self.asks
-            else None
-        )
+        return (self.bids[0].price + self.asks[0].price) / 2.0 if self.bids and self.asks else None
 
     @property
     def mid_price(self) -> Optional[float]:
@@ -110,12 +102,8 @@ class OrderBook:
         return sum(a.total for a in self.asks[:levels])
 
     def get_liquidity_score(self, min_price: int = 1, max_price: int = 99) -> float:
-        bid_liquidity = sum(
-            b.total for b in self.bids if min_price <= b.price <= max_price
-        )
-        ask_liquidity = sum(
-            a.total for a in self.asks if min_price <= a.price <= max_price
-        )
+        bid_liquidity = sum(b.total for b in self.bids if min_price <= b.price <= max_price)
+        ask_liquidity = sum(a.total for a in self.asks if min_price <= a.price <= max_price)
         total_liquidity = bid_liquidity + ask_liquidity
         if total_liquidity == 0:
             return 0.0
@@ -227,19 +215,15 @@ class OrderBook:
                         )
                 self.asks = new_asks
 
-        except Exception as e:
+        except Exception:
             # If update fails, keep existing data
             pass
 
-    def is_healthy(
-        self, max_spread_percent: float = 5.0, min_liquidity: float = 50.0
-    ) -> tuple[bool, str]:
+    def is_healthy(self, max_spread_percent: float = 5.0, min_liquidity: float = 50.0) -> tuple[bool, str]:
         """Validate orderbook health for trading (alias for validate_health)"""
         return self.validate_health(max_spread_percent, min_liquidity)
 
-    def validate_health(
-        self, max_spread_percent: float = 5.0, min_liquidity: float = 50.0
-    ) -> tuple[bool, str]:
+    def validate_health(self, max_spread_percent: float = 5.0, min_liquidity: float = 50.0) -> tuple[bool, str]:
         """Validate orderbook health for trading"""
         if not self.bids or not self.asks:
             return False, "Empty orderbook"

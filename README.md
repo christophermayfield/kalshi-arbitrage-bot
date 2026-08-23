@@ -2,7 +2,7 @@
 
 ![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Tests](https://img.shields.io/badge/tests-37%20passed-green.svg)
+![Tests](https://img.shields.io/badge/tests-72%20passed-green.svg)
 
 An automated trading bot designed to find and execute arbitrage opportunities on [Kalshi](https://kalshi.com), the CFTC-regulated prediction market exchange.
 
@@ -45,8 +45,8 @@ The bot continuously scans order books, identifies profitable opportunities, and
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/arbitrage_bot.git
-cd arbitrage_bot
+git clone https://github.com/christophermayfield/kalshi-arbitrage-bot.git
+cd kalshi-arbitrage-bot
 ```
 
 2. Install dependencies:
@@ -54,7 +54,7 @@ cd arbitrage_bot
 pip install -r requirements.txt
 ```
 
-3. Create configuration:
+3. Create configuration from the example (never commit your real credentials):
 ```bash
 cp config.yaml.example config.yaml
 ```
@@ -75,23 +75,16 @@ kalshi:
 
 ### Usage
 
-#### Start in Paper Trading Mode (Recommended for First Run)
+#### Start the Bot (Paper Trading Recommended)
 ```bash
 python3 -m src.main
 ```
 
-#### Start in Live Trading Mode
-```yaml
-# In config.yaml, set:
-trading:
-  paper_mode: false
-```
-```bash
-python3 -m src.main
-```
+This is the canonical entry point. It includes limited-risk mode, optional Redis caching, and production hardening (graceful shutdown, retries, state recovery). `python3 -m src.main_production` is a backward-compatible alias for the same entry point.
 
 #### Run with Docker
 ```bash
+cp config.yaml.example config.yaml   # configure credentials first
 docker build -t kalshi-arbitrage-bot .
 docker run -v $(pwd)/config.yaml:/app/config.yaml kalshi-arbitrage-bot
 ```
@@ -281,9 +274,10 @@ curl http://localhost:8000
 Run the test suite:
 ```bash
 pytest tests/unit/ -v
+pytest tests/integration/ -v
 ```
 
-Run with coverage:
+Run with coverage (minimum 9% enforced):
 ```bash
 pytest --cov=src tests/
 ```

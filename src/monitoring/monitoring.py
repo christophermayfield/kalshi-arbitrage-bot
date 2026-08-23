@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 from src.utils.logging_utils import get_logger
@@ -10,43 +11,18 @@ logger = get_logger("monitoring")
 class MetricsCollector:
     def __init__(self, port: int = 8000):
         self.port = port
-        self.opportunities_found = Counter(
-            'arbitrage_opportunities_total',
-            'Total arbitrage opportunities found'
-        )
-        self.opportunities_executed = Counter(
-            'arbitrage_executed_total',
-            'Total arbitrage opportunities executed'
-        )
-        self.profit_total = Counter(
-            'arbitrage_profit_cents_total',
-            'Total profit in cents'
-        )
-        self.orderbook_scans = Counter(
-            'orderbook_scans_total',
-            'Total orderbook scans'
-        )
-        self.api_errors = Counter(
-            'api_errors_total',
-            'Total API errors'
-        )
-        self.active_positions = Gauge(
-            'active_positions',
-            'Number of active positions'
-        )
-        self.cash_balance = Gauge(
-            'cash_balance_cents',
-            'Cash balance in cents'
-        )
+        self.opportunities_found = Counter("arbitrage_opportunities_total", "Total arbitrage opportunities found")
+        self.opportunities_executed = Counter("arbitrage_executed_total", "Total arbitrage opportunities executed")
+        self.profit_total = Counter("arbitrage_profit_cents_total", "Total profit in cents")
+        self.orderbook_scans = Counter("orderbook_scans_total", "Total orderbook scans")
+        self.api_errors = Counter("api_errors_total", "Total API errors")
+        self.active_positions = Gauge("active_positions", "Number of active positions")
+        self.cash_balance = Gauge("cash_balance_cents", "Cash balance in cents")
         self.scan_duration = Histogram(
-            'scan_duration_seconds',
-            'Time to scan markets',
-            buckets=[0.1, 0.5, 1.0, 2.0, 5.0]
+            "scan_duration_seconds", "Time to scan markets", buckets=[0.1, 0.5, 1.0, 2.0, 5.0]
         )
         self.execution_duration = Histogram(
-            'execution_duration_seconds',
-            'Time to execute arbitrage',
-            buckets=[0.5, 1.0, 2.0, 5.0, 10.0]
+            "execution_duration_seconds", "Time to execute arbitrage", buckets=[0.5, 1.0, 2.0, 5.0, 10.0]
         )
 
     def start(self) -> None:
@@ -94,11 +70,11 @@ class HealthChecker:
 
     def get_status(self) -> Dict[str, Any]:
         return {
-            'healthy': self.is_healthy(),
-            'uptime_seconds': (datetime.now(timezone.utc) - self.startup_time).total_seconds(),
-            'last_heartbeat': self.last_heartbeat.isoformat(),
-            'last_error': self.last_error,
-            'error_count': self.error_count
+            "healthy": self.is_healthy(),
+            "uptime_seconds": (datetime.now(timezone.utc) - self.startup_time).total_seconds(),
+            "last_heartbeat": self.last_heartbeat.isoformat(),
+            "last_error": self.last_error,
+            "error_count": self.error_count,
         }
 
 
@@ -108,20 +84,15 @@ class NotificationManager:
         self.webhook_url = webhook_url
         self.notification_queue: List[Dict] = []
 
-    async def send_notification(
-        self,
-        title: str,
-        message: str,
-        level: str = "info"
-    ) -> None:
+    async def send_notification(self, title: str, message: str, level: str = "info") -> None:
         if not self.enabled:
             return
 
         notification = {
-            'title': title,
-            'message': message,
-            'level': level,
-            'timestamp': datetime.now(timezone.utc).isoformat()
+            "title": title,
+            "message": message,
+            "level": level,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
         logger.info(f"[NOTIFICATION] {title}: {message}")
@@ -134,63 +105,41 @@ class NotificationManager:
 
     async def _send_webhook(self, notification: Dict) -> None:
         import aiohttp
+
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                self.webhook_url,
-                json=notification,
-                headers={'Content-Type': 'application/json'}
+                self.webhook_url, json=notification, headers={"Content-Type": "application/json"}
             ) as response:
                 if response.status != 200:
                     logger.error(f"Webhook failed: {await response.text()}")
 
-    async def send_opportunity_alert(
-        self,
-        opportunity_id: str,
-        profit_cents: int,
-        confidence: float
-    ) -> None:
+    async def send_opportunity_alert(self, opportunity_id: str, profit_cents: int, confidence: float) -> None:
         await self.send_notification(
             title="Arbitrage Opportunity",
             message=f"Found opportunity {opportunity_id}: {profit_cents} cents profit, {confidence:.1%} confidence",
-            level="info"
+            level="info",
         )
 
-    async def send_execution_alert(
-        self,
-        opportunity_id: str,
-        success: bool,
-        profit_cents: int
-    ) -> None:
+    async def send_execution_alert(self, opportunity_id: str, success: bool, profit_cents: int) -> None:
         level = "success" if success else "error"
         message = f"Executed {opportunity_id}: {'Success' if success else 'Failed'} - {profit_cents} cents"
-        await self.send_notification(
-            title="Arbitrage Execution",
-            message=message,
-            level=level
-        )
+        await self.send_notification(title="Arbitrage Execution", message=message, level=level)
 
     async def send_error_alert(self, error: str) -> None:
-        await self.send_notification(
-            title="Bot Error",
-            message=error,
-            level="error"
-        )
+        await self.send_notification(title="Bot Error", message=error, level="error")
 
 
 class MonitoringSystem:
     def __init__(self, config: Dict[str, Any]):
-        self.metrics = MetricsCollector(
-            port=config.get('metrics_port', 8000)
-        )
+        self.metrics = MetricsCollector(port=config.get("metrics_port", 8000))
         self.health = HealthChecker()
         self.notifications = NotificationManager(
-            enabled=config.get('notification_enabled', False),
-            webhook_url=config.get('notification_webhook', '')
+            enabled=config.get("notification_enabled", False), webhook_url=config.get("notification_webhook", "")
         )
         self.config = config
 
     def start(self) -> None:
-        if self.config.get('enabled', True):
+        if self.config.get("enabled", True):
             self.metrics.start()
             logger.info("Monitoring system started")
 

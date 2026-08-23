@@ -23,17 +23,15 @@ jobs:
           cache: 'pip'
 
       - name: Install linting tools
-        run: |
-          pip install ruff mypy
+        run: pip install ruff mypy
 
       - name: Run ruff
         run: |
-          ruff check src/sandbox/ tests/integration/test_sandbox_validation.py
-          ruff format --check src/sandbox/ tests/integration/test_sandbox_validation.py
+          ruff check src/ tests/
+          ruff format --check src/ tests/
 
       - name: Run mypy
-        run: mypy src/sandbox/ --ignore-missing-imports
-        continue-on-error: true
+        run: mypy src/sandbox/ src/main.py src/main_production.py --ignore-missing-imports --follow-imports=skip
 
   test:
     name: Tests
@@ -48,12 +46,13 @@ jobs:
           cache: 'pip'
 
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
 
       - name: Run unit tests
-        run: |
-          python -m pytest tests/unit/ -v --cov=src --cov-report=xml
+        run: python -m pytest tests/unit/ -v --cov=src --cov-report=xml
+
+      - name: Run integration tests
+        run: python -m pytest tests/integration/ -v
 
       - name: Run sandbox validation suite
         run: |
@@ -79,11 +78,10 @@ jobs:
           cache: 'pip'
 
       - name: Install security tools
-        run: |
-          pip install bandit safety
+        run: pip install bandit safety
 
       - name: Run bandit
-        run: bandit -r src/sandbox/ -ll
+        run: bandit -r src/ -ll -x src/events,src/quant
 
       - name: Run safety
         run: safety scan -r requirements.txt
@@ -101,12 +99,21 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Login to Docker Hub
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: false
+          tags: kalshi-arbitrage-bot:latest
+
+      - name: Push to Docker Hub
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
         uses: docker/build-push-action@v5
         with:
           context: .

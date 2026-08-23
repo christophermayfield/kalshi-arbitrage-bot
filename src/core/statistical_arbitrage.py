@@ -6,16 +6,17 @@ This module implements statistical arbitrage strategies including:
 - Statistical arbitrage opportunities detection
 """
 
-import numpy as np
-import pandas as pd
 from dataclasses import dataclass, field
-from typing import Dict, List, Any, Optional, Tuple
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
 
-from src.utils.logging_utils import get_logger
+import numpy as np
+import pandas as pd
+
 from src.core.orderbook import OrderBook, OrderBookLevel
 from src.utils.database import Database
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("statistical_arbitrage")
 
@@ -78,9 +79,7 @@ class StatisticalArbitrageOpportunity:
     @property
     def profit_margin_percent(self) -> float:
         if self.entry_price_1 > 0:
-            return (
-                self.expected_profit_cents / (self.entry_price_1 * self.quantity_1)
-            ) * 100
+            return (self.expected_profit_cents / (self.entry_price_1 * self.quantity_1)) * 100
         return 0.0
 
     def to_dict(self) -> Dict[str, Any]:
@@ -143,13 +142,9 @@ class StatisticalArbitrageBase:
         self.hedge_ratios: Dict[Tuple[str, str], float] = {}
         self.volatility: Dict[str, float] = {}
 
-        logger.info(
-            f"Initialized StatisticalArbitrageBase with lookback={lookback_period_days} days"
-        )
+        logger.info(f"Initialized StatisticalArbitrageBase with lookback={lookback_period_days} days")
 
-    def update_price_history(
-        self, market_id: str, price: float, volume: int = 0
-    ) -> None:
+    def update_price_history(self, market_id: str, price: float, volume: int = 0) -> None:
         """Update price history for a market."""
         timestamp = datetime.now(timezone.utc)
 
@@ -162,19 +157,12 @@ class StatisticalArbitrageBase:
 
         # Keep only data within lookback period
         cutoff_time = timestamp - timedelta(days=self.lookback_period_days)
-        self.price_history[market_id] = [
-            (ts, p) for ts, p in self.price_history[market_id] if ts >= cutoff_time
-        ]
-        self.volume_history[market_id] = [
-            (ts, v) for ts, v in self.volume_history[market_id] if ts >= cutoff_time
-        ]
+        self.price_history[market_id] = [(ts, p) for ts, p in self.price_history[market_id] if ts >= cutoff_time]
+        self.volume_history[market_id] = [(ts, v) for ts, v in self.volume_history[market_id] if ts >= cutoff_time]
 
     def calculate_returns(self, market_id: str) -> List[float]:
         """Calculate historical returns for a market."""
-        if (
-            market_id not in self.price_history
-            or len(self.price_history[market_id]) < 2
-        ):
+        if market_id not in self.price_history or len(self.price_history[market_id]) < 2:
             return []
 
         prices = [p for _, p in self.price_history[market_id]]
@@ -235,16 +223,11 @@ class StatisticalArbitrageBase:
         """Get the latest price for a market."""
         if market_id not in self.price_history or not self.price_history[market_id]:
             return None
-        return self.price_history[market_id][-1][
-            1
-        ]  # Return the price part of (timestamp, price)
+        return self.price_history[market_id][-1][1]  # Return the price part of (timestamp, price)
 
     def calculate_z_score(self, market_id: str, price: float) -> float:
         """Calculate z-score for current price vs historical mean."""
-        if (
-            market_id not in self.price_history
-            or len(self.price_history[market_id]) < 10
-        ):
+        if market_id not in self.price_history or len(self.price_history[market_id]) < 10:
             return 0.0
 
         prices = [p for _, p in self.price_history[market_id]]
@@ -261,19 +244,13 @@ class StatisticalArbitrageBase:
         """Get number of data points for a market."""
         return len(self.price_history.get(market_id, []))
 
-    def calculate_confidence(
-        self, z_score: float, correlation: float, data_points: int, volatility: float
-    ) -> float:
+    def calculate_confidence(self, z_score: float, correlation: float, data_points: int, volatility: float) -> float:
         """Calculate confidence score for statistical arbitrage."""
         # Base confidence from data quality
-        data_confidence = min(
-            1.0, data_points / 30.0
-        )  # Full confidence at 30+ data points
+        data_confidence = min(1.0, data_points / 30.0)  # Full confidence at 30+ data points
 
         # Confidence from statistical significance
-        z_confidence = min(
-            1.0, abs(z_score) / 2.0
-        )  # Higher z-score = higher confidence
+        z_confidence = min(1.0, abs(z_score) / 2.0)  # Higher z-score = higher confidence
 
         # Confidence from correlation strength
         corr_confidence = abs(correlation)
@@ -282,12 +259,7 @@ class StatisticalArbitrageBase:
         vol_confidence = max(0.1, 1.0 - min(1.0, volatility * 50))
 
         # Combine confidences
-        combined_confidence = (
-            data_confidence * 0.3
-            + z_confidence * 0.3
-            + corr_confidence * 0.2
-            + vol_confidence * 0.2
-        )
+        combined_confidence = data_confidence * 0.3 + z_confidence * 0.3 + corr_confidence * 0.2 + vol_confidence * 0.2
 
         return min(1.0, max(0.0, combined_confidence))
 
@@ -315,9 +287,7 @@ class MeanReversionStrategy(StatisticalArbitrageBase):
 
             # Check if price deviates significantly from mean
             if abs(z_score) >= self.z_score_threshold:
-                opp = self._create_mean_reversion_opportunity(
-                    market_id, current_price, z_score
-                )
+                opp = self._create_mean_reversion_opportunity(market_id, current_price, z_score)
 
                 if opp and opp.expected_profit_cents >= min_profit_cents:
                     opportunities.append(opp)
@@ -360,9 +330,7 @@ class MeanReversionStrategy(StatisticalArbitrageBase):
         volatility = self.calculate_volatility(market_id)
         max_loss = int(abs(expected_profit) * 2)  # Risk 2x expected loss
 
-        confidence = self.calculate_confidence(
-            abs(z_score), 1.0, len(prices), volatility
-        )
+        confidence = self.calculate_confidence(abs(z_score), 1.0, len(prices), volatility)
 
         return StatisticalArbitrageOpportunity(
             id=f"mr_{market_id}_{int(datetime.now(timezone.utc).timestamp())}",
@@ -381,9 +349,7 @@ class MeanReversionStrategy(StatisticalArbitrageBase):
             max_loss_cents=max_loss,
             risk_score=volatility,
             market_data_points=len(prices),
-            statistical_p_value=max(
-                0.001, (1 - abs(z_score) * 0.1)
-            ),  # Approximate p-value
+            statistical_p_value=max(0.001, (1 - abs(z_score) * 0.1)),  # Approximate p-value
         )
 
 
@@ -470,9 +436,7 @@ class PairsTradingStrategy(StatisticalArbitrageBase):
 
         # Calculate spread deviation
         current_spread = price_1 - (price_2 * hedge_ratio)
-        historical_spreads = [
-            p1 - (p2 * hedge_ratio) for p1, p2 in zip(recent_prices_1, recent_prices_2)
-        ]
+        historical_spreads = [p1 - (p2 * hedge_ratio) for p1, p2 in zip(recent_prices_1, recent_prices_2)]
 
         mean_spread = np.mean(historical_spreads)
         std_spread = np.std(historical_spreads)
@@ -506,11 +470,7 @@ class PairsTradingStrategy(StatisticalArbitrageBase):
             avg_volatility,
         )
 
-        signal = (
-            "spread_widening"
-            if current_spread > expected_spread
-            else "spread_narrowing"
-        )
+        signal = "spread_widening" if current_spread > expected_spread else "spread_narrowing"
 
         return StatisticalArbitrageOpportunity(
             id=f"pair_{market_id_1}_{market_id_2}_{int(datetime.now(timezone.utc).timestamp())}",
@@ -565,9 +525,7 @@ class StatisticalArbitrageDetector:
                 min_correlation=min_corr, **self.config.get("statistical", {})
             )
 
-        logger.info(
-            f"Initialized statistical arbitrage with strategies: {list(self.strategies.keys())}"
-        )
+        logger.info(f"Initialized statistical arbitrage with strategies: {list(self.strategies.keys())}")
 
     def update_price_history(self, orderbooks: Dict[str, OrderBook]) -> None:
         """Update price history for all markets."""
@@ -595,24 +553,16 @@ class StatisticalArbitrageDetector:
         all_opportunities = []
         for strategy_name, strategy in self.strategies.items():
             try:
-                opportunities = strategy.find_opportunities(
-                    orderbooks, min_profit_cents
-                )
+                opportunities = strategy.find_opportunities(orderbooks, min_profit_cents)
                 all_opportunities.extend(opportunities)
-                logger.info(
-                    f"{strategy_name}: Found {len(opportunities)} opportunities"
-                )
+                logger.info(f"{strategy_name}: Found {len(opportunities)} opportunities")
             except Exception as e:
                 logger.error(f"Error in {strategy_name} strategy: {e}")
 
         # Rank by confidence and expected profit
-        all_opportunities.sort(
-            key=lambda x: (x.confidence * x.expected_profit_cents), reverse=True
-        )
+        all_opportunities.sort(key=lambda x: x.confidence * x.expected_profit_cents, reverse=True)
 
-        logger.info(
-            f"Statistical arbitrage: Found {len(all_opportunities)} total opportunities"
-        )
+        logger.info(f"Statistical arbitrage: Found {len(all_opportunities)} total opportunities")
         return all_opportunities[:20]  # Return top 20 opportunities
 
     def get_strategy_stats(self) -> Dict[str, Any]:
@@ -621,9 +571,7 @@ class StatisticalArbitrageDetector:
         for name, strategy in self.strategies.items():
             stats[name] = {
                 "price_history_markets": len(strategy.price_history),
-                "total_data_points": sum(
-                    len(prices) for prices in strategy.price_history.values()
-                ),
+                "total_data_points": sum(len(prices) for prices in strategy.price_history.values()),
                 "correlations_calculated": len(strategy.correlations),
                 "hedge_ratios_calculated": len(strategy.hedge_ratios),
             }

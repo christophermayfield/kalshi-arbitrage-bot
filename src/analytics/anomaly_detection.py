@@ -2,11 +2,12 @@
 Anomaly Detection - Detect anomalous trading behavior and performance.
 """
 
-import numpy as np
-from typing import Dict, List, Optional, Any
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from collections import deque
+from typing import Any, Dict, List, Optional
+
+import numpy as np
 
 from src.utils.logging_utils import get_logger
 
@@ -38,25 +39,16 @@ class AnomalyDetector:
         self._anomalies: List[Anomaly] = []
         self._anomaly_counter = 0
 
-    def add_observation(
-        self, metric_name: str, value: float, timestamp: Optional[datetime] = None
-    ) -> None:
+    def add_observation(self, metric_name: str, value: float, timestamp: Optional[datetime] = None) -> None:
         """Add a metric observation."""
         if metric_name not in self._metric_history:
             self._metric_history[metric_name] = deque(maxlen=self.lookback_period)
 
-        self._metric_history[metric_name].append(
-            {"value": value, "timestamp": timestamp or datetime.now(timezone.utc)}
-        )
+        self._metric_history[metric_name].append({"value": value, "timestamp": timestamp or datetime.now(timezone.utc)})
 
-    def detect_z_score_anomaly(
-        self, metric_name: str, value: float
-    ) -> Optional[Anomaly]:
+    def detect_z_score_anomaly(self, metric_name: str, value: float) -> Optional[Anomaly]:
         """Detect anomaly using z-score method."""
-        if (
-            metric_name not in self._metric_history
-            or len(self._metric_history[metric_name]) < 10
-        ):
+        if metric_name not in self._metric_history or len(self._metric_history[metric_name]) < 10:
             return None
 
         values = [obs["value"] for obs in self._metric_history[metric_name]]
@@ -88,19 +80,12 @@ class AnomalyDetector:
 
         return None
 
-    def detect_moving_average_anomaly(
-        self, metric_name: str, value: float, window: int = 20
-    ) -> Optional[Anomaly]:
+    def detect_moving_average_anomaly(self, metric_name: str, value: float, window: int = 20) -> Optional[Anomaly]:
         """Detect anomaly using moving average deviation."""
-        if (
-            metric_name not in self._metric_history
-            or len(self._metric_history[metric_name]) < window
-        ):
+        if metric_name not in self._metric_history or len(self._metric_history[metric_name]) < window:
             return None
 
-        values = [
-            obs["value"] for obs in list(self._metric_history[metric_name])[-window:]
-        ]
+        values = [obs["value"] for obs in list(self._metric_history[metric_name])[-window:]]
         ma = np.mean(values)
         std = np.std(values)
 
@@ -133,10 +118,7 @@ class AnomalyDetector:
         self, metric_name: str, value: float, threshold: float = 2.0
     ) -> Optional[Anomaly]:
         """Detect anomaly based on rate of change."""
-        if (
-            metric_name not in self._metric_history
-            or len(self._metric_history[metric_name]) < 2
-        ):
+        if metric_name not in self._metric_history or len(self._metric_history[metric_name]) < 2:
             return None
 
         history = list(self._metric_history[metric_name])
@@ -172,11 +154,7 @@ class AnomalyDetector:
             return None
 
         self._anomaly_counter += 1
-        severity = (
-            "critical"
-            if value < min_threshold * 0.5 or value > max_threshold * 2
-            else "high"
-        )
+        severity = "critical" if value < min_threshold * 0.5 or value > max_threshold * 2 else "high"
 
         return Anomaly(
             anomaly_id=f"thresh_{self._anomaly_counter}",
@@ -208,9 +186,7 @@ class AnomalyDetector:
 
         return anomalies
 
-    def get_recent_anomalies(
-        self, hours: int = 24, severity: Optional[str] = None
-    ) -> List[Anomaly]:
+    def get_recent_anomalies(self, hours: int = 24, severity: Optional[str] = None) -> List[Anomaly]:
         """Get recent anomalies."""
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
 

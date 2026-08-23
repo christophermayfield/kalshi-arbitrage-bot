@@ -5,8 +5,8 @@ Calculates position sizes constrained to $10-$15 trade values
 with fee-aware optimization for small account trading.
 """
 
-from typing import Dict, Tuple, Optional, Any
 import logging
+from typing import Any, Dict, Optional, Tuple
 
 from src.core.arbitrage import ArbitrageOpportunity, ArbitrageType
 from src.core.limited_risk_manager import LimitedRiskManager
@@ -26,9 +26,7 @@ class LimitedRiskPositionSizer:
     def __init__(self, risk_manager: LimitedRiskManager):
         self.risk_manager = risk_manager
 
-    def calculate_contracts_for_target(
-        self, price_cents: int, target_value_cents: int, min_contracts: int = 1
-    ) -> int:
+    def calculate_contracts_for_target(self, price_cents: int, target_value_cents: int, min_contracts: int = 1) -> int:
         """
         Calculate number of contracts to achieve target dollar value.
 
@@ -46,9 +44,7 @@ class LimitedRiskPositionSizer:
         contracts = target_value_cents // price_cents
         return max(contracts, min_contracts)
 
-    def find_optimal_size(
-        self, price_cents: int, spread_cents: int
-    ) -> Tuple[int, Dict[str, Any]]:
+    def find_optimal_size(self, price_cents: int, spread_cents: int) -> Tuple[int, Dict[str, Any]]:
         """
         Find optimal position size within $10-$15 range.
 
@@ -77,9 +73,7 @@ class LimitedRiskPositionSizer:
                 break
 
             # Calculate fee impact
-            analysis = self.risk_manager.calculate_fee_impact(
-                contracts, price_cents, spread_cents
-            )
+            analysis = self.risk_manager.calculate_fee_impact(contracts, price_cents, spread_cents)
 
             if not analysis["is_viable"]:
                 continue
@@ -100,9 +94,7 @@ class LimitedRiskPositionSizer:
 
         return best_contracts, best_analysis
 
-    def adjust_opportunity_for_limited_risk(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Optional[ArbitrageOpportunity]:
+    def adjust_opportunity_for_limited_risk(self, opportunity: ArbitrageOpportunity) -> Optional[ArbitrageOpportunity]:
         """
         Adjust an arbitrage opportunity to fit within $10-$15 constraints.
 
@@ -119,18 +111,14 @@ class LimitedRiskPositionSizer:
         spread_cents = opportunity.sell_price - opportunity.buy_price
 
         # Find optimal size
-        contracts, analysis = self.find_optimal_size(
-            opportunity.buy_price, spread_cents
-        )
+        contracts, analysis = self.find_optimal_size(opportunity.buy_price, spread_cents)
 
         if contracts == 0:
             logger.debug(f"Opportunity {opportunity.id} cannot fit in $10-$15 range")
             return None
 
         # Scale profit estimates
-        scale_factor = (
-            contracts / opportunity.quantity if opportunity.quantity > 0 else 1
-        )
+        scale_factor = contracts / opportunity.quantity if opportunity.quantity > 0 else 1
 
         adjusted = ArbitrageOpportunity(
             id=f"{opportunity.id}_limited",

@@ -2,11 +2,12 @@
 Correlation Analysis - Real-time correlation matrix between markets.
 """
 
-import numpy as np
-from typing import Dict, List, Optional, Any
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from collections import defaultdict
+from typing import Any, Dict, List, Optional
+
+import numpy as np
 
 from src.utils.logging_utils import get_logger
 
@@ -35,20 +36,14 @@ class CorrelationAnalyzer:
         self._timestamps: Dict[str, List[datetime]] = defaultdict(list)
         self._correlations: Dict[str, Dict[str, CorrelationPair]] = defaultdict(dict)
 
-    def add_price(
-        self, market_id: str, price: float, timestamp: Optional[datetime] = None
-    ) -> None:
+    def add_price(self, market_id: str, price: float, timestamp: Optional[datetime] = None) -> None:
         """Add a price observation."""
         self._price_history[market_id].append(price)
         self._timestamps[market_id].append(timestamp or datetime.now(timezone.utc))
 
         if len(self._price_history[market_id]) > self.lookback_period:
-            self._price_history[market_id] = self._price_history[market_id][
-                -self.lookback_period :
-            ]
-            self._timestamps[market_id] = self._timestamps[market_id][
-                -self.lookback_period :
-            ]
+            self._price_history[market_id] = self._price_history[market_id][-self.lookback_period :]
+            self._timestamps[market_id] = self._timestamps[market_id][-self.lookback_period :]
 
     def calculate_correlation(self, market_1: str, market_2: str) -> Optional[float]:
         """Calculate Pearson correlation between two markets."""
@@ -92,9 +87,7 @@ class CorrelationAnalyzer:
 
         return model.coef_[0]
 
-    def calculate_spread_std(
-        self, market_1: str, market_2: str, hedge_ratio: float
-    ) -> Optional[float]:
+    def calculate_spread_std(self, market_1: str, market_2: str, hedge_ratio: float) -> Optional[float]:
         """Calculate standard deviation of the spread."""
         if market_1 not in self._price_history or market_2 not in self._price_history:
             return None
@@ -139,17 +132,13 @@ class CorrelationAnalyzer:
                 self._correlations[m1][m2] = pair
                 self._correlations[m2][m1] = pair
 
-    def get_correlation(
-        self, market_1: str, market_2: str
-    ) -> Optional[CorrelationPair]:
+    def get_correlation(self, market_1: str, market_2: str) -> Optional[CorrelationPair]:
         """Get correlation between two markets."""
         if market_1 in self._correlations and market_2 in self._correlations[market_1]:
             return self._correlations[market_1][market_2]
         return None
 
-    def get_top_correlations(
-        self, market_id: str, limit: int = 10
-    ) -> List[CorrelationPair]:
+    def get_top_correlations(self, market_id: str, limit: int = 10) -> List[CorrelationPair]:
         """Get top correlations for a market."""
         if market_id not in self._correlations:
             return []
@@ -158,9 +147,7 @@ class CorrelationAnalyzer:
         pairs.sort(key=lambda x: abs(x.correlation), reverse=True)
         return pairs[:limit]
 
-    def get_correlation_matrix(
-        self, markets: Optional[List[str]] = None
-    ) -> Dict[str, Any]:
+    def get_correlation_matrix(self, markets: Optional[List[str]] = None) -> Dict[str, Any]:
         """Get full correlation matrix."""
         if markets is None:
             markets = list(self._price_history.keys())

@@ -4,7 +4,7 @@ Load tests for the Kalshi Arbitrage Bot.
 Run with: locust -f tests/load/locustfile.py --host=http://localhost:8001
 """
 
-from locust import HttpUser, task, between, events
+from locust import HttpUser, between, events, task
 from locust.runners import MasterRunner
 
 
@@ -81,10 +81,7 @@ class BotControlUser(HttpUser):
 @events.init.add_listener
 def on_locust_init(environment, **kwargs):
     if isinstance(environment.runner, MasterRunner):
-        environment.runner.register_message(
-            "stats_request",
-            lambda msg: print(f"Stats received: {msg.data}")
-        )
+        environment.runner.register_message("stats_request", lambda msg: print(f"Stats received: {msg.data}"))
 
 
 @events.test_stop.add_listener

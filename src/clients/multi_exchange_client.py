@@ -3,11 +3,12 @@ Multi-Exchange Client - Unified interface for multiple prediction markets.
 """
 
 import asyncio
-import aiohttp
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+import aiohttp
 
 from src.utils.logging_utils import get_logger
 

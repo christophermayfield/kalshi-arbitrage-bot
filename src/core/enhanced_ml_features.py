@@ -2,15 +2,16 @@
 Enhanced ML Features with Order Book Imbalance and Trade Flow Analysis
 """
 
-from typing import Dict, List, Any, Optional, Tuple
-from datetime import datetime, timedelta
+from collections import defaultdict, deque
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
-from collections import deque, defaultdict
 
-from src.utils.logging_utils import get_logger
 from src.core.orderbook import OrderBook, OrderBookLevel
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("enhanced_ml_features")
 
@@ -46,30 +47,18 @@ class EnhancedFeatureExtractor:
     Enhanced feature extractor with order book imbalance and trade flow analysis
     """
 
-    def __init__(
-        self, lookback_windows: List[int] = None, max_history_size: int = 1000
-    ):
+    def __init__(self, lookback_windows: List[int] = None, max_history_size: int = 1000):
         self.lookback_windows = lookback_windows or [5, 10, 20, 50]
         self.max_history_size = max_history_size
 
         # Price and volume history
-        self._price_history: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=max_history_size)
-        )
-        self._volume_history: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=max_history_size)
-        )
-        self._spread_history: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=max_history_size)
-        )
+        self._price_history: Dict[str, deque] = defaultdict(lambda: deque(maxlen=max_history_size))
+        self._volume_history: Dict[str, deque] = defaultdict(lambda: deque(maxlen=max_history_size))
+        self._spread_history: Dict[str, deque] = defaultdict(lambda: deque(maxlen=max_history_size))
 
         # Trade flow history
-        self._trade_flow_history: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=max_history_size)
-        )
-        self._orderbook_snapshots: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=100)
-        )  # Last 100 snapshots
+        self._trade_flow_history: Dict[str, deque] = defaultdict(lambda: deque(maxlen=max_history_size))
+        self._orderbook_snapshots: Dict[str, deque] = defaultdict(lambda: deque(maxlen=100))  # Last 100 snapshots
 
         # Market microstructure data
         self._tick_data: Dict[str, deque] = defaultdict(lambda: deque(maxlen=5000))
@@ -82,14 +71,8 @@ class EnhancedFeatureExtractor:
         try:
             snapshot = {
                 "timestamp": datetime.now(),
-                "bids": [
-                    (level.price, level.count, level.total)
-                    for level in orderbook.bids[:10]
-                ],
-                "asks": [
-                    (level.price, level.count, level.total)
-                    for level in orderbook.asks[:10]
-                ],
+                "bids": [(level.price, level.count, level.total) for level in orderbook.bids[:10]],
+                "asks": [(level.price, level.count, level.total) for level in orderbook.asks[:10]],
                 "mid_price": orderbook.get_mid_price() or 0,
                 "spread": orderbook.get_spread() or 0,
             }
@@ -131,9 +114,7 @@ class EnhancedFeatureExtractor:
         except Exception as e:
             logger.debug(f"Failed to update trade flow for {market_id}: {e}")
 
-    def calculate_orderbook_imbalance(
-        self, market_id: str
-    ) -> OrderBookImbalanceMetrics:
+    def calculate_orderbook_imbalance(self, market_id: str) -> OrderBookImbalanceMetrics:
         """Calculate comprehensive order book imbalance metrics"""
         try:
             # Check cache
@@ -159,22 +140,14 @@ class EnhancedFeatureExtractor:
             total_ask_volume = sum(level[2] for level in asks)
             total_volume = total_bid_volume + total_ask_volume
 
-            bid_ask_imbalance = (total_bid_volume - total_ask_volume) / max(
-                1, total_volume
-            )
+            bid_ask_imbalance = (total_bid_volume - total_ask_volume) / max(1, total_volume)
 
             # Volume-weighted price imbalance
-            vwap_bid = sum(level[0] * level[2] for level in bids) / max(
-                1, total_bid_volume
-            )
-            vwap_ask = sum(level[0] * level[2] for level in asks) / max(
-                1, total_ask_volume
-            )
+            vwap_bid = sum(level[0] * level[2] for level in bids) / max(1, total_bid_volume)
+            vwap_ask = sum(level[0] * level[2] for level in asks) / max(1, total_ask_volume)
             mid_price = latest_snapshot["mid_price"]
 
-            volume_imbalance = (
-                (vwap_bid - vwap_ask) / max(1, mid_price) if mid_price > 0 else 0
-            )
+            volume_imbalance = (vwap_bid - vwap_ask) / max(1, mid_price) if mid_price > 0 else 0
 
             # Price level imbalance (depth at different levels)
             bid_levels_volume = [level[2] for level in bids[:5]]  # Top 5 levels
@@ -186,18 +159,12 @@ class EnhancedFeatureExtractor:
             weighted_ask = sum(w * v for w, v in zip(level_weights, ask_levels_volume))
             total_weighted = weighted_bid + weighted_ask
 
-            price_level_imbalance = (weighted_bid - weighted_ask) / max(
-                1, total_weighted
-            )
+            price_level_imbalance = (weighted_bid - weighted_ask) / max(1, total_weighted)
 
             # Depth skewness (distribution of liquidity)
             if len(bid_levels_volume) >= 3 and len(ask_levels_volume) >= 3:
-                bid_skew = np.std(bid_levels_volume[:3]) / max(
-                    1, np.mean(bid_levels_volume[:3])
-                )
-                ask_skew = np.std(ask_levels_volume[:3]) / max(
-                    1, np.mean(ask_levels_volume[:3])
-                )
+                bid_skew = np.std(bid_levels_volume[:3]) / max(1, np.mean(bid_levels_volume[:3]))
+                ask_skew = np.std(ask_levels_volume[:3]) / max(1, np.mean(ask_levels_volume[:3]))
                 depth_skewness = (bid_skew - ask_skew) / 2
             else:
                 depth_skewness = 0
@@ -208,16 +175,11 @@ class EnhancedFeatureExtractor:
             top_2_ask = sum(ask_levels_volume[:2])
             top_5_ask = sum(ask_levels_volume[:5])
 
-            concentration = (
-                (top_2_bid + top_2_ask) / max(1, top_5_bid + top_5_ask)
-            ) - 0.4
+            concentration = ((top_2_bid + top_2_ask) / max(1, top_5_bid + top_5_ask)) - 0.4
 
             # Market pressure (combination of multiple metrics)
             market_pressure = (
-                bid_ask_imbalance * 0.4
-                + volume_imbalance * 0.3
-                + price_level_imbalance * 0.2
-                + depth_skewness * 0.1
+                bid_ask_imbalance * 0.4 + volume_imbalance * 0.3 + price_level_imbalance * 0.2 + depth_skewness * 0.1
             )
 
             # Order flow direction (trend from recent snapshots)
@@ -266,14 +228,10 @@ class EnhancedFeatureExtractor:
             return metrics
 
         except Exception as e:
-            logger.error(
-                f"Failed to calculate orderbook imbalance for {market_id}: {e}"
-            )
+            logger.error(f"Failed to calculate orderbook imbalance for {market_id}: {e}")
             return OrderBookImbalanceMetrics()
 
-    def calculate_trade_flow_metrics(
-        self, market_id: str, lookback_seconds: int = 60
-    ) -> TradeFlowMetrics:
+    def calculate_trade_flow_metrics(self, market_id: str, lookback_seconds: int = 60) -> TradeFlowMetrics:
         """Calculate trade flow metrics"""
         try:
             trades = list(self._trade_flow_history[market_id])
@@ -290,23 +248,16 @@ class EnhancedFeatureExtractor:
             # Volume-weighted price
             total_volume = sum(t["quantity"] for t in recent_trades)
             if total_volume > 0:
-                volume_weighted_price = (
-                    sum(t["price"] * t["quantity"] for t in recent_trades)
-                    / total_volume
-                )
+                volume_weighted_price = sum(t["price"] * t["quantity"] for t in recent_trades) / total_volume
             else:
-                volume_weighted_price = (
-                    recent_trades[-1]["price"] if recent_trades else 0
-                )
+                volume_weighted_price = recent_trades[-1]["price"] if recent_trades else 0
 
             # Trade intensity (trades per second)
             trade_intensity = len(recent_trades) / max(1, lookback_seconds)
 
             # Buy/sell pressure
             buy_volume = sum(t["quantity"] for t in recent_trades if t["side"] == "buy")
-            sell_volume = sum(
-                t["quantity"] for t in recent_trades if t["side"] == "sell"
-            )
+            sell_volume = sum(t["quantity"] for t in recent_trades if t["side"] == "sell")
 
             if total_volume > 0:
                 buy_pressure = buy_volume / total_volume
@@ -317,16 +268,12 @@ class EnhancedFeatureExtractor:
 
             # Aggressive trades ratio
             aggressive_trades = [t for t in recent_trades if t.get("aggressive", False)]
-            aggressive_trades_ratio = len(aggressive_trades) / max(
-                1, len(recent_trades)
-            )
+            aggressive_trades_ratio = len(aggressive_trades) / max(1, len(recent_trades))
 
             # Large trade ratio (trades above average size)
             if recent_trades:
                 avg_trade_size = total_volume / len(recent_trades)
-                large_trades = [
-                    t for t in recent_trades if t["quantity"] > avg_trade_size * 1.5
-                ]
+                large_trades = [t for t in recent_trades if t["quantity"] > avg_trade_size * 1.5]
                 large_trade_ratio = len(large_trades) / len(recent_trades)
             else:
                 large_trade_ratio = 0
@@ -345,9 +292,7 @@ class EnhancedFeatureExtractor:
             logger.error(f"Failed to calculate trade flow metrics for {market_id}: {e}")
             return TradeFlowMetrics()
 
-    def extract_enhanced_features(
-        self, market_id: str, orderbook: OrderBook
-    ) -> Dict[str, float]:
+    def extract_enhanced_features(self, market_id: str, orderbook: OrderBook) -> Dict[str, float]:
         """Extract enhanced features including imbalance and trade flow"""
         try:
             features = {}
@@ -365,9 +310,7 @@ class EnhancedFeatureExtractor:
             features["volume_imbalance"] = imbalance_metrics.volume_imbalance
             features["price_level_imbalance"] = imbalance_metrics.price_level_imbalance
             features["depth_skewness"] = imbalance_metrics.depth_skewness
-            features["liquidity_concentration"] = (
-                imbalance_metrics.liquidity_concentration
-            )
+            features["liquidity_concentration"] = imbalance_metrics.liquidity_concentration
             features["market_pressure"] = imbalance_metrics.market_pressure
             features["order_flow_direction"] = imbalance_metrics.order_flow_direction
 
@@ -406,12 +349,8 @@ class EnhancedFeatureExtractor:
             prices = [s["mid_price"] for s in snapshots if s["mid_price"] > 0]
             if len(prices) >= 2:
                 price_changes = np.diff(prices) / prices[:-1]
-                features["price_volatility"] = (
-                    np.std(price_changes) if len(price_changes) > 0 else 0
-                )
-                features["volatility_trend"] = (
-                    price_changes[-1] if len(price_changes) > 0 else 0
-                )
+                features["price_volatility"] = np.std(price_changes) if len(price_changes) > 0 else 0
+                features["volatility_trend"] = price_changes[-1] if len(price_changes) > 0 else 0
             else:
                 features["price_volatility"] = 0
                 features["volatility_trend"] = 0
@@ -419,14 +358,8 @@ class EnhancedFeatureExtractor:
             # Spread dynamics
             spreads = [s["spread"] for s in snapshots if s["spread"] > 0]
             if len(spreads) >= 2:
-                features["spread_volatility"] = (
-                    np.std(spreads) / np.mean(spreads) if np.mean(spreads) > 0 else 0
-                )
-                features["spread_trend"] = (
-                    (spreads[-1] - spreads[-2]) / spreads[-2]
-                    if len(spreads) >= 2
-                    else 0
-                )
+                features["spread_volatility"] = np.std(spreads) / np.mean(spreads) if np.mean(spreads) > 0 else 0
+                features["spread_trend"] = (spreads[-1] - spreads[-2]) / spreads[-2] if len(spreads) >= 2 else 0
             else:
                 features["spread_volatility"] = 0
                 features["spread_trend"] = 0
@@ -445,12 +378,8 @@ class EnhancedFeatureExtractor:
                             recent_depth_imbalances.append(imbalance)
 
                 if recent_depth_imbalances:
-                    features["depth_imbalance_trend"] = np.mean(
-                        np.diff(recent_depth_imbalances)
-                    )
-                    features["depth_imbalance_volatility"] = np.std(
-                        recent_depth_imbalances
-                    )
+                    features["depth_imbalance_trend"] = np.mean(np.diff(recent_depth_imbalances))
+                    features["depth_imbalance_volatility"] = np.std(recent_depth_imbalances)
                 else:
                     features["depth_imbalance_trend"] = 0
                     features["depth_imbalance_volatility"] = 0
@@ -459,9 +388,7 @@ class EnhancedFeatureExtractor:
                 features["depth_imbalance_volatility"] = 0
 
         except Exception as e:
-            logger.debug(
-                f"Failed to extract microstructure features for {market_id}: {e}"
-            )
+            logger.debug(f"Failed to extract microstructure features for {market_id}: {e}")
 
         return features
 
@@ -476,9 +403,7 @@ class EnhancedFeatureExtractor:
                 for window in [5, 10, 20, 50]:
                     if len(price_history) >= window:
                         recent_prices = price_history[-window:]
-                        momentum = (recent_prices[-1] - recent_prices[0]) / max(
-                            1, recent_prices[0]
-                        )
+                        momentum = (recent_prices[-1] - recent_prices[0]) / max(1, recent_prices[0])
                         features[f"momentum_{window}"] = momentum
                     else:
                         features[f"momentum_{window}"] = 0
@@ -505,9 +430,7 @@ class EnhancedFeatureExtractor:
             if len(volume_history) >= 5:
                 avg_volume = np.mean(volume_history[-5:])
                 current_volume = volume_history[-1]
-                features["volume_spike"] = (current_volume - avg_volume) / max(
-                    1, avg_volume
-                )
+                features["volume_spike"] = (current_volume - avg_volume) / max(1, avg_volume)
                 features["volume_trend"] = np.mean(np.diff(volume_history[-5:]))
             else:
                 features["volume_spike"] = 0
@@ -516,9 +439,7 @@ class EnhancedFeatureExtractor:
             # Time of day patterns (if we had timestamps)
             current_hour = datetime.now().hour
             features["hour_of_day"] = current_hour / 24.0  # Normalized
-            features["is_trading_hours"] = (
-                1.0 if 9 <= current_hour <= 16 else 0.0
-            )  # Assuming market hours
+            features["is_trading_hours"] = 1.0 if 9 <= current_hour <= 16 else 0.0  # Assuming market hours
 
         except Exception as e:
             logger.debug(f"Failed to extract temporal features for {market_id}: {e}")
@@ -548,12 +469,8 @@ class EnhancedFeatureExtractor:
             features.update(orderbook_features)
 
             # Opportunity-specific features
-            features["execution_window"] = (
-                opportunity.get("execution_window_seconds", 30) / 60.0
-            )  # In minutes
-            features["liquidity_requirement"] = features["quantity"] / max(
-                1, features.get("liquidity_score", 1)
-            )
+            features["execution_window"] = opportunity.get("execution_window_seconds", 30) / 60.0  # In minutes
+            features["liquidity_requirement"] = features["quantity"] / max(1, features.get("liquidity_score", 1))
 
             return features
 
@@ -664,9 +581,7 @@ class FeatureScaler:
             if column in transformed.columns:
                 # Standard scaling
                 if stats["std"] > 0:
-                    transformed[column] = (transformed[column] - stats["mean"]) / stats[
-                        "std"
-                    ]
+                    transformed[column] = (transformed[column] - stats["mean"]) / stats["std"]
                 else:
                     transformed[column] = 0  # No variation
 
