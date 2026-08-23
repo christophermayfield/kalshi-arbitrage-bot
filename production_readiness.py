@@ -75,10 +75,11 @@ def check_portfolio_methods():
             return False
 
         # Test position limit check
-        if portfolio.can_open_position(50, 100, 100):
+        can_open, reason = portfolio.can_open_position(50, 100)
+        if can_open:
             print("  ✅ Position limit check works")
         else:
-            print("  ❌ Position limit check failed")
+            print(f"  ❌ Position limit check failed: {reason}")
             return False
 
         return True
@@ -160,9 +161,9 @@ def check_config_system():
         # Test configuration loading
         test_keys = [
             "trading.paper_mode",
-            "trading.max_retries",
-            "risk.max_daily_loss",
-            "risk.max_position_contracts",
+            "trading.retry_attempts",
+            "risk.max_daily_loss_cents",
+            "trading.max_position_contracts",
         ]
 
         for key in test_keys:
