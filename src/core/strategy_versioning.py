@@ -256,7 +256,7 @@ class StrategyVersionManager:
 
     def _calculate_version_hash(self, version_dir: Path) -> str:
         """Calculate hash of version files."""
-        hash_md5 = hashlib.md5()
+        hash_md5 = hashlib.md5(usedforsecurity=False)
 
         for file_path in version_dir.rglob("*"):
             if file_path.is_file() and file_path.name != "hash.txt":

@@ -39,7 +39,7 @@ jobs:
       run: mypy src/sandbox/ src/main.py src/main_production.py --ignore-missing-imports --follow-imports=skip
 
     - name: Security check with Bandit
-      run: bandit -r src/ -ll -x src/events,src/quant
+      run: bandit -r src/ -ll -x src/events,src/quant -c pyproject.toml
 
     - name: Unit tests with pytest
       run: |
