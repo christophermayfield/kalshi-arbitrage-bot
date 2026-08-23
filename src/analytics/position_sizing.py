@@ -2,9 +2,10 @@
 Position Sizing Optimizer - Optimize position sizes based on risk and Kelly Criterion.
 """
 
-import numpy as np
-from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
+
+import numpy as np
 
 from src.utils.logging_utils import get_logger
 
@@ -36,9 +37,7 @@ class PositionSizingOptimizer:
         self._avg_win_history: List[float] = []
         self._avg_loss_history: List[float] = []
 
-    def calculate_kelly_fraction(
-        self, win_rate: float, avg_win: float, avg_loss: float
-    ) -> float:
+    def calculate_kelly_fraction(self, win_rate: float, avg_win: float, avg_loss: float) -> float:
         """Calculate Kelly Criterion for position sizing.
 
         Kelly % = W - (1-W)/R
@@ -66,9 +65,7 @@ class PositionSizingOptimizer:
 
         return base_size
 
-    def calculate_volatility_sizing(
-        self, price: float, target_risk: float = 0.02
-    ) -> int:
+    def calculate_volatility_sizing(self, price: float, target_risk: float = 0.02) -> int:
         """Calculate position size based on volatility.
 
         Uses ATR-style approach: size based on price volatility
@@ -115,9 +112,7 @@ class PositionSizingOptimizer:
         # Combine sizes (weighted average)
         if kelly_size > 0 and sharpe_size > 0:
             # Weight by confidence
-            combined_size = (
-                kelly_size * confidence + sharpe_size * (1 - confidence)
-            ) / 2
+            combined_size = (kelly_size * confidence + sharpe_size * (1 - confidence)) / 2
         elif kelly_size > 0:
             combined_size = kelly_size * confidence
         elif sharpe_size > 0:
@@ -139,9 +134,7 @@ class PositionSizingOptimizer:
             confidence=confidence,
         )
 
-    def calculate_sizing_from_trades(
-        self, trades: List[Dict[str, Any]], portfolio_value: float
-    ) -> Dict[str, Any]:
+    def calculate_sizing_from_trades(self, trades: List[Dict[str, Any]], portfolio_value: float) -> Dict[str, Any]:
         """Calculate optimal sizing based on historical trades."""
         if not trades:
             return {
@@ -164,20 +157,10 @@ class PositionSizingOptimizer:
         # Use historical average if available
         if self._win_rate_history:
             avg_win_rate = np.mean(self._win_rate_history[-20:])
-            avg_win_amt = (
-                np.mean(self._avg_win_history[-20:])
-                if self._avg_win_history
-                else avg_win
-            )
-            avg_loss_amt = (
-                np.mean(self._avg_loss_history[-20:])
-                if self._avg_loss_history
-                else avg_loss
-            )
+            avg_win_amt = np.mean(self._avg_win_history[-20:]) if self._avg_win_history else avg_win
+            avg_loss_amt = np.mean(self._avg_loss_history[-20:]) if self._avg_loss_history else avg_loss
 
-            kelly_fraction = self.calculate_kelly_fraction(
-                avg_win_rate, avg_win_amt, avg_loss_amt
-            )
+            kelly_fraction = self.calculate_kelly_fraction(avg_win_rate, avg_win_amt, avg_loss_amt)
 
         recommended_size = kelly_fraction * portfolio_value
 
@@ -193,14 +176,8 @@ class PositionSizingOptimizer:
     def get_historical_stats(self) -> Dict[str, Any]:
         """Get historical sizing statistics."""
         return {
-            "avg_win_rate": np.mean(self._win_rate_history)
-            if self._win_rate_history
-            else None,
-            "avg_win_amount": np.mean(self._avg_win_history)
-            if self._avg_win_history
-            else None,
-            "avg_loss_amount": np.mean(self._avg_loss_history)
-            if self._avg_loss_history
-            else None,
+            "avg_win_rate": np.mean(self._win_rate_history) if self._win_rate_history else None,
+            "avg_win_amount": np.mean(self._avg_win_history) if self._avg_win_history else None,
+            "avg_loss_amount": np.mean(self._avg_loss_history) if self._avg_loss_history else None,
             "total_observations": len(self._win_rate_history),
         }

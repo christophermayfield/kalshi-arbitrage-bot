@@ -1,9 +1,9 @@
 import asyncio
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable, Dict, Optional
-from datetime import datetime, timezone
 
 from src.utils.logging_utils import get_logger
 
@@ -91,11 +91,7 @@ class CircuitBreaker:
 
             # Check if circuit should transition from OPEN to HALF_OPEN
             if self._state == CircuitState.OPEN:
-                if (
-                    self._last_failure_time
-                    and time.time() - self._last_failure_time
-                    >= self.config.timeout_seconds
-                ):
+                if self._last_failure_time and time.time() - self._last_failure_time >= self.config.timeout_seconds:
                     await self._transition_to_half_open()
                 else:
                     self._stats.failed_calls += 1
@@ -104,9 +100,7 @@ class CircuitBreaker:
             if self._state == CircuitState.HALF_OPEN:
                 if self._half_open_calls >= self.config.half_open_max_calls:
                     self._stats.failed_calls += 1
-                    raise CircuitOpenError(
-                        f"Circuit {self.name} half-open call limit reached"
-                    )
+                    raise CircuitOpenError(f"Circuit {self.name} half-open call limit reached")
                 self._half_open_calls += 1
 
         try:
@@ -170,9 +164,7 @@ class CircuitBreakerManager:
     def __init__(self):
         self._circuits: Dict[str, CircuitBreaker] = {}
 
-    def get_or_create(
-        self, name: str, config: Optional[CircuitBreakerConfig] = None
-    ) -> CircuitBreaker:
+    def get_or_create(self, name: str, config: Optional[CircuitBreakerConfig] = None) -> CircuitBreaker:
         if name not in self._circuits:
             self._circuits[name] = CircuitBreaker(name, config)
         return self._circuits[name]

@@ -1,15 +1,14 @@
 import os
-import yaml
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+import yaml
 
 
 class Config:
     def __init__(self, config_path: Optional[str] = None):
         if config_path is None:
-            config_path = os.environ.get(
-                "CONFIG_PATH", str(Path(__file__).parent.parent.parent / "config.yaml")
-            )
+            config_path = os.environ.get("CONFIG_PATH", str(Path(__file__).parent.parent.parent / "config.yaml"))
         self.config_path = Path(config_path)
         self._config: Dict[str, Any] = {}
         self._load_config()

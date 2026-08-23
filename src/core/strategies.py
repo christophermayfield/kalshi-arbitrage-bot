@@ -32,9 +32,8 @@ STRATEGIES = {
         "api": {
             "rate_limit_rps": 2.0,
             "rate_limit_rpm": 100.0,
-        }
+        },
     },
-
     "moderate": {
         "name": "Moderate",
         "description": "Balanced strategy with medium risk/reward tradeoff",
@@ -64,9 +63,8 @@ STRATEGIES = {
         "api": {
             "rate_limit_rps": 5.0,
             "rate_limit_rpm": 300.0,
-        }
+        },
     },
-
     "aggressive": {
         "name": "Aggressive",
         "description": "High-risk strategy seeking maximum profits",
@@ -96,9 +94,8 @@ STRATEGIES = {
         "api": {
             "rate_limit_rps": 10.0,
             "rate_limit_rpm": 600.0,
-        }
+        },
     },
-
     "scalper": {
         "name": "Scalper",
         "description": "High-frequency strategy for small, frequent profits",
@@ -131,9 +128,8 @@ STRATEGIES = {
         },
         "monitoring": {
             "scan_interval_seconds": 0.1,
-        }
+        },
     },
-
     "swing": {
         "name": "Swing Trader",
         "description": "Lower frequency strategy for larger moves",
@@ -166,9 +162,8 @@ STRATEGIES = {
         },
         "monitoring": {
             "scan_interval_seconds": 5.0,
-        }
+        },
     },
-
     "ml_enhanced": {
         "name": "ML Enhanced",
         "description": "Strategy using machine learning for position sizing",
@@ -197,8 +192,8 @@ STRATEGIES = {
         "api": {
             "rate_limit_rps": 5.0,
             "rate_limit_rpm": 300.0,
-        }
-    }
+        },
+    },
 }
 
 
@@ -218,7 +213,7 @@ def apply_strategy(config: Dict[str, Any], strategy_name: str) -> Dict[str, Any]
     merged = config.copy()
 
     for section, values in strategy.items():
-        if section in ['name', 'description']:
+        if section in ["name", "description"]:
             continue
         if section in merged:
             merged[section].update(values)
@@ -230,20 +225,17 @@ def apply_strategy(config: Dict[str, Any], strategy_name: str) -> Dict[str, Any]
 
 def create_config_from_strategy(strategy_name: str) -> Dict[str, Any]:
     template = {
-        'kalshi': {
-            'api_key_id': 'YOUR_API_KEY_ID',
-            'private_key_path': '~/.kalshi/private-key.pem',
-            'base_url': 'https://demo-api.kalshi.co',
-            'demo_mode': True
+        "kalshi": {
+            "api_key_id": "YOUR_API_KEY_ID",
+            "private_key_path": "~/.kalshi/private-key.pem",
+            "base_url": "https://demo-api.kalshi.co",
+            "demo_mode": True,
         },
-        'trading': {},
-        'orderbook': {},
-        'risk': {},
-        'api': {},
-        'monitoring': {
-            'scan_interval_seconds': 1.0,
-            'log_level': 'INFO'
-        }
+        "trading": {},
+        "orderbook": {},
+        "risk": {},
+        "api": {},
+        "monitoring": {"scan_interval_seconds": 1.0, "log_level": "INFO"},
     }
 
     return apply_strategy(template, strategy_name)

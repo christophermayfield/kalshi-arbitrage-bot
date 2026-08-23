@@ -1,18 +1,19 @@
 """Advanced monitoring and alerting system."""
 
-import logging
-import json
-from datetime import datetime, timezone
-from typing import Dict, List, Callable, Any
-from dataclasses import dataclass, field, asdict
-from enum import Enum
 import asyncio
+import json
+import logging
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Callable, Dict, List
 
 logger = logging.getLogger("advanced_monitoring")
 
 
 class AlertLevel(Enum):
     """Alert severity levels."""
+
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
@@ -21,6 +22,7 @@ class AlertLevel(Enum):
 
 class AlertChannel(Enum):
     """Alert delivery channels."""
+
     LOG = "log"
     EMAIL = "email"
     SLACK = "slack"
@@ -31,6 +33,7 @@ class AlertChannel(Enum):
 @dataclass
 class PerformanceMetric:
     """Performance metric."""
+
     name: str
     value: float
     unit: str
@@ -41,6 +44,7 @@ class PerformanceMetric:
 @dataclass
 class Alert:
     """Alert notification."""
+
     level: AlertLevel
     title: str
     message: str
@@ -75,7 +79,7 @@ class MetricsCollector:
 
         # Keep only last N metrics
         if len(self.metrics) > self.max_metrics:
-            self.metrics = self.metrics[-self.max_metrics:]
+            self.metrics = self.metrics[-self.max_metrics :]
 
     def get_metrics(self, name: str = None) -> List[PerformanceMetric]:
         """Get metrics by name."""
@@ -120,7 +124,7 @@ class AlertManager:
 
         # Keep only last N alerts
         if len(self.alerts) > self.max_alerts:
-            self.alerts = self.alerts[-self.max_alerts:]
+            self.alerts = self.alerts[-self.max_alerts :]
 
         logger.log(
             getattr(logging, alert.level.value.upper()),
@@ -295,7 +299,7 @@ DEFAULT_ALERT_RULES = [
     },
     {
         "name": "balance_low",
-        "condition": lambda m: m.get("balance_cents", float('inf')) < 100000,  # <$1000
+        "condition": lambda m: m.get("balance_cents", float("inf")) < 100000,  # <$1000
         "alert_level": AlertLevel.WARNING,
         "title": "Low Balance",
         "message": "Available balance is ${balance:.2f}",

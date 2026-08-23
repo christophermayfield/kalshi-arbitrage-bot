@@ -5,30 +5,30 @@ import logging
 import signal
 import sys
 from datetime import datetime, timezone
-from typing import Dict, Optional, Any
+from typing import Any, Dict, List, Optional
 
-from src.utils.config import Config
-from src.utils.logging_utils import setup_logging, get_logger
-from src.clients.kalshi_client import KalshiClient
-from src.core.orderbook import OrderBook
-from src.core.arbitrage import ArbitrageDetector
-from src.core.portfolio import PortfolioManager
-from src.core.statistical_arbitrage import StatisticalArbitrageDetector
-from src.core.realtime_market_data import RealTimeMarketDataManager, MarketUpdate
-from src.strategies.kalshi_correlation import KalshiCorrelationStrategy
-from src.core.auto_tuning_engine import AutoTuningEngine, PerformanceMetrics
-from src.execution.high_frequency_trading import TradingEngineManager
-from src.core.opportunity_scoring import get_scoring_service, ScoringService
-from src.core.high_frequency_scanner import get_scanning_service, ScanningService
-from src.utils.performance_cache import initialize_cache, shutdown_cache
-from src.backtesting.advanced_backtesting import (
-    run_comprehensive_backtest,
-    create_backtest_config,
-)
 from src.analytics.performance_attribution import (
     create_attribution_engine,
     record_arbitrage_execution,
 )
+from src.backtesting.advanced_backtesting import (
+    create_backtest_config,
+    run_comprehensive_backtest,
+)
+from src.clients.kalshi_client import KalshiClient
+from src.core.arbitrage import ArbitrageDetector
+from src.core.auto_tuning_engine import AutoTuningEngine, PerformanceMetrics
+from src.core.high_frequency_scanner import ScanningService, get_scanning_service
+from src.core.opportunity_scoring import ScoringService, get_scoring_service
+from src.core.orderbook import OrderBook
+from src.core.portfolio import PortfolioManager
+from src.core.realtime_market_data import MarketUpdate, RealTimeMarketDataManager
+from src.core.statistical_arbitrage import StatisticalArbitrageDetector
+from src.execution.high_frequency_trading import TradingEngineManager
+from src.strategies.kalshi_correlation import KalshiCorrelationStrategy
+from src.utils.config import Config
+from src.utils.logging_utils import get_logger, setup_logging
+from src.utils.performance_cache import initialize_cache, shutdown_cache
 
 logger = get_logger("main")
 
@@ -94,15 +94,11 @@ class EnhancedArbitrageBot:
         # Backtesting components
         self.backtesting_enabled = config.get("backtesting.enabled", False)
         self.attribution_engine = (
-            create_attribution_engine(config)
-            if config.get("performance_attribution.enabled", False)
-            else None
+            create_attribution_engine(config) if config.get("performance_attribution.enabled", False) else None
         )
 
         # Configuration
-        self.scan_interval_ms = (
-            config.get("monitoring.scan_interval_seconds", 1.0) * 1000
-        )  # Convert to ms
+        self.scan_interval_ms = config.get("monitoring.scan_interval_seconds", 1.0) * 1000  # Convert to ms
         self.enable_hf_trading = config.get("trading.high_frequency.enabled", False)
         self.auto_mode = config.get("trading.auto_mode", False)
 
@@ -120,9 +116,7 @@ class EnhancedArbitrageBot:
 
         # Initialize backtesting if enabled
         if self.backtesting_enabled:
-            logger.info(
-                "Backtesting mode enabled - opportunity detection will run in backtest mode"
-            )
+            logger.info("Backtesting mode enabled - opportunity detection will run in backtest mode")
 
         # Initialize auto-tuning engine
         if self.auto_tuning_engine:
@@ -135,9 +129,7 @@ class EnhancedArbitrageBot:
         # Initialize scanner
         from src.core.high_frequency_scanner import initialize_scanning
 
-        self.scanner = await initialize_scanning(
-            self.config, self.client, self.detector, self.statistical_detector
-        )
+        self.scanner = await initialize_scanning(self.config, self.client, self.detector, self.statistical_detector)
         logger.info("High-frequency scanner initialized")
 
     async def _check_exchange_status(self) -> None:
@@ -152,9 +144,7 @@ class EnhancedArbitrageBot:
             if not trading_active:
                 logger.warning("Trading is not active")
 
-            logger.info(
-                f"Exchange status - Active: {exchange_active}, Trading: {trading_active}"
-            )
+            logger.info(f"Exchange status - Active: {exchange_active}, Trading: {trading_active}")
 
         except Exception as e:
             logger.error(f"Failed to check exchange status: {e}")
@@ -193,43 +183,33 @@ class EnhancedArbitrageBot:
 
                 # Get opportunities from scanner
                 if self.scanner:
-                    top_opportunities = (
-                        await self.scanner.get_scanner().get_top_opportunities(
-                            max_count=5, min_score=5.0
-                        )
+                    top_opportunities = await self.scanner.get_scanner().get_top_opportunities(
+                        max_count=5, min_score=5.0
                     )
                     all_opportunities.extend(top_opportunities)
 
                 # Get correlation opportunities
                 if self.correlation_strategy:
                     orderbooks = self.market_data_manager.get_all_orderbooks()
-                    correlation_opps = await self.correlation_strategy.analyze_markets(
-                        orderbooks
-                    )
+                    correlation_opps = await self.correlation_strategy.analyze_markets(orderbooks)
                     # Convert to arbitrage opportunities
                     for corr_opp in correlation_opps:
                         arbitrage_opp = corr_opp.to_arbitrage_opportunity()
                         all_opportunities.append(arbitrage_opp)
 
                 if all_opportunities:
-                    logger.info(
-                        f"Found {len(all_opportunities)} opportunities for auto-execution"
-                    )
+                    logger.info(f"Found {len(all_opportunities)} opportunities for auto-execution")
 
                     # Execute top opportunities concurrently
                     for opp in all_opportunities[:5]:  # Limit to top 5
                         try:
                             if self.trading_engine:
                                 # Execute with load balancing
-                                result = await self.trading_engine.execute_with_load_balancing(
-                                    opp
-                                )
+                                result = await self.trading_engine.execute_with_load_balancing(opp)
 
                                 if result.success:
                                     self.executed_opportunities += 1
-                                    logger.info(
-                                        f"Auto-executed {opp.id}: profit={getattr(result, 'profit', 'N/A')}"
-                                    )
+                                    logger.info(f"Auto-executed {opp.id}: profit={getattr(result, 'profit', 'N/A')}")
                                 else:
                                     logger.warning(
                                         f"Auto-execution failed for {opp.id}: {getattr(result, 'error_message', 'Unknown error')}"
@@ -257,9 +237,7 @@ class EnhancedArbitrageBot:
         while self.running:
             try:
                 # Get opportunities from scanner
-                opportunities = (
-                    await self.scanner.get_scanner()._scan_for_opportunities()
-                )
+                opportunities = await self.scanner.get_scanner()._scan_for_opportunities()
 
                 if opportunities:
                     self.total_opportunities += len(opportunities)
@@ -268,9 +246,7 @@ class EnhancedArbitrageBot:
                     # Log top opportunities for manual review
                     top_3 = opportunities[:3]
                     for i, opp in enumerate(top_3, 1):
-                        logger.info(
-                            f"  {i}. {opp.id}: {opp.net_profit_cents} cents profit"
-                        )
+                        logger.info(f"  {i}. {opp.id}: {opp.net_profit_cents} cents profit")
                 else:
                     logger.debug("No opportunities found")
 
@@ -314,15 +290,11 @@ class EnhancedArbitrageBot:
                     stats["scanner"] = scanner_stats
 
                 if self.trading_engine:
-                    trading_stats = (
-                        await self.trading_engine.get_all_performance_stats()
-                    )
+                    trading_stats = await self.trading_engine.get_all_performance_stats()
                     stats["trading_engine"] = trading_stats
 
                 if self.scoring_service:
-                    scoring_stats = (
-                        self.scoring_service.get_scorer().get_scoring_stats()
-                    )
+                    scoring_stats = self.scoring_service.get_scorer().get_scoring_stats()
                     stats["scoring"] = scoring_stats
 
                 # Log comprehensive status every minute
@@ -348,29 +320,21 @@ class EnhancedArbitrageBot:
 
                     logger.info(f"Uptime: {uptime_hours:.1f} hours")
                     logger.info(f"Opportunities found: {self.total_opportunities}")
-                    logger.info(
-                        f"Opportunities executed: {self.executed_opportunities}"
-                    )
+                    logger.info(f"Opportunities executed: {self.executed_opportunities}")
                     logger.info(f"Daily P&L: ${self.daily_pnl:.2f}")
 
                 # Update auto-tuning engine with performance metrics
                 if self.auto_tuning_engine and self.executed_opportunities > 0:
                     performance_metrics = PerformanceMetrics(
                         total_profit_cents=self.daily_pnl * 100,  # Convert to cents
-                        win_rate=0.7
-                        if self.executed_opportunities > 0
-                        else 0.0,  # Simplified
-                        avg_profit_per_trade=(self.daily_pnl * 100)
-                        / max(1, self.executed_opportunities),
-                        opportunities_per_hour=self.total_opportunities
-                        / max(1, uptime_hours),
+                        win_rate=0.7 if self.executed_opportunities > 0 else 0.0,  # Simplified
+                        avg_profit_per_trade=(self.daily_pnl * 100) / max(1, self.executed_opportunities),
+                        opportunities_per_hour=self.total_opportunities / max(1, uptime_hours),
                         market_volatility=0.1,  # Would be calculated from market data
                         avg_spread_cents=5.0,  # Would be calculated from orderbooks
                         avg_liquidity_score=50.0,  # Would be calculated from orderbooks
                     )
-                    await self.auto_tuning_engine.update_performance(
-                        performance_metrics
-                    )
+                    await self.auto_tuning_engine.update_performance(performance_metrics)
 
                 await asyncio.sleep(300)  # Log every 5 minutes
 
@@ -393,39 +357,31 @@ class EnhancedArbitrageBot:
         # Scanner status
         if "scanner" in stats:
             scanner_stats = stats["scanner"]
-            logger.info(f"Scanner Status:")
+            logger.info("Scanner Status:")
             logger.info(f"  Running: {scanner_stats.get('running', False)}")
             logger.info(f"  Watched Markets: {scanner_stats.get('watched_markets', 0)}")
             logger.info(f"  Active Scans: {scanner_stats.get('active_scans', 0)}")
             if "performance" in scanner_stats:
                 perf = scanner_stats["performance"]
                 logger.info(f"  Avg Scan Time: {perf.get('avg_scan_time_ms', 0):.1f}ms")
-                logger.info(
-                    f"  Success Rate: {perf.get('success_rate_percent', 0):.1f}%"
-                )
-                logger.info(
-                    f"  Performance: {perf.get('performance_level', 'unknown')}"
-                )
+                logger.info(f"  Success Rate: {perf.get('success_rate_percent', 0):.1f}%")
+                logger.info(f"  Performance: {perf.get('performance_level', 'unknown')}")
 
         # Trading engine status
         if "trading_engine" in stats:
             trading_stats = stats["trading_engine"]
-            logger.info(f"Trading Engine Status:")
+            logger.info("Trading Engine Status:")
             for strategy, perf in trading_stats.items():
                 logger.info(f"  {strategy}:")
                 if isinstance(perf, dict):
-                    logger.info(
-                        f"    Total Executions: {perf.get('total_executions', 0)}"
-                    )
-                    logger.info(
-                        f"    Avg Latency: {perf.get('avg_latency_ms', 0):.1f}ms"
-                    )
+                    logger.info(f"    Total Executions: {perf.get('total_executions', 0)}")
+                    logger.info(f"    Avg Latency: {perf.get('avg_latency_ms', 0):.1f}ms")
                     logger.info(f"    Success Rate: {perf.get('success_rate', 0):.1f}%")
 
         # Scoring status
         if "scoring" in stats:
             scoring_stats = stats["scoring"]
-            logger.info(f"Scoring Status:")
+            logger.info("Scoring Status:")
             logger.info(f"  Total Scored: {scoring_stats.get('total_scored', 0)}")
             logger.info(f"  Avg Score: {scoring_stats.get('avg_score', 0):.2f}")
             if "score_distribution" in scoring_stats:
@@ -496,9 +452,7 @@ class EnhancedArbitrageBot:
                 logger.info(f"Backtest found {len(sample_opportunities)} opportunities")
 
                 # Score and filter opportunities
-                filtered_opps = await self.detector.filter_by_threshold(
-                    sample_opportunities
-                )
+                filtered_opps = await self.detector.filter_by_threshold(sample_opportunities)
 
                 if filtered_opps:
                     for opp in filtered_opps:
@@ -510,9 +464,7 @@ class EnhancedArbitrageBot:
 
                 # Update backtesting metrics
                 # This would calculate comprehensive backtest performance metrics
-                logger.info(
-                    f"Backtest cycle completed with {len(filtered_opps)} filtered opportunities"
-                )
+                logger.info(f"Backtest cycle completed with {len(filtered_opps)} filtered opportunities")
 
         except Exception as e:
             logger.error(f"Backtest cycle error: {e}")
@@ -567,9 +519,7 @@ class EnhancedArbitrageBot:
         status = {
             "running": self.running,
             "start_time": self.start_time.isoformat() if self.start_time else None,
-            "uptime_seconds": (datetime.now(timezone.utc) - self.start_time).total_seconds()
-            if self.start_time
-            else 0,
+            "uptime_seconds": (datetime.now(timezone.utc) - self.start_time).total_seconds() if self.start_time else 0,
             "total_opportunities": self.total_opportunities,
             "executed_opportunities": self.executed_opportunities,
             "daily_pnl": self.daily_pnl,

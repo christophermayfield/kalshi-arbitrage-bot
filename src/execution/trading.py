@@ -1,13 +1,13 @@
-import time
 import asyncio
+import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
-from enum import Enum
 from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.clients.kalshi_client import KalshiClient
-from src.core.orderbook import OrderSide
 from src.core.arbitrage import ArbitrageOpportunity
+from src.core.orderbook import OrderSide
 from src.utils.logging_utils import get_logger
 
 logger = get_logger("trading")
@@ -116,9 +116,7 @@ class TradingExecutor:
         self.daily_pnl = 0
         self.consecutive_failures = 0
 
-    async def execute_arbitrage(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Tuple[bool, int]:
+    async def execute_arbitrage(self, opportunity: ArbitrageOpportunity) -> Tuple[bool, int]:
         if self.paper_mode:
             logger.info(f"[PAPER] Would execute arbitrage: {opportunity.id}")
             return True, opportunity.net_profit_cents
@@ -128,9 +126,7 @@ class TradingExecutor:
 
         try:
             # Execute both orders simultaneously for atomic execution
-            buy_task = self._execute_buy(
-                opportunity.buy_market_id, opportunity.buy_price, opportunity.quantity
-            )
+            buy_task = self._execute_buy(opportunity.buy_market_id, opportunity.buy_price, opportunity.quantity)
             sell_task = self._execute_sell(
                 opportunity.sell_market_id,
                 opportunity.sell_price,
@@ -163,9 +159,7 @@ class TradingExecutor:
                     timeout=self.order_timeout,
                 )
             except asyncio.TimeoutError:
-                logger.warning(
-                    f"Arbitrage timeout - canceling both orders: {buy_order_id}, {sell_order_id}"
-                )
+                logger.warning(f"Arbitrage timeout - canceling both orders: {buy_order_id}, {sell_order_id}")
                 await asyncio.gather(
                     self._emergency_cancel_order(buy_order_id),
                     self._emergency_cancel_order(sell_order_id),
@@ -174,9 +168,7 @@ class TradingExecutor:
 
             # Both orders filled - calculate profit
             actual_profit = sell_result.total_cost - buy_result.total_cost
-            logger.info(
-                f"Arbitrage executed successfully. Profit: {actual_profit} cents"
-            )
+            logger.info(f"Arbitrage executed successfully. Profit: {actual_profit} cents")
             return True, actual_profit
 
         except Exception as e:
@@ -188,9 +180,7 @@ class TradingExecutor:
                 await self._emergency_cancel_order(sell_order_id)
             return False, 0
 
-    async def _execute_buy(
-        self, market_id: str, price: int, quantity: int
-    ) -> TradeResult:
+    async def _execute_buy(self, market_id: str, price: int, quantity: int) -> TradeResult:
         for attempt in range(self.max_retries):
             try:
                 order = await self.client.create_order(
@@ -203,9 +193,7 @@ class TradingExecutor:
 
                 order_id = order.get("order", {}).get("id")
                 if not order_id:
-                    return TradeResult(
-                        success=False, error_message="No order ID returned"
-                    )
+                    return TradeResult(success=False, error_message="No order ID returned")
 
                 logger.info(f"Buy order submitted: {order_id}")
 
@@ -234,9 +222,7 @@ class TradingExecutor:
 
         return TradeResult(success=False, error_message="Max retries exceeded")
 
-    async def _execute_sell(
-        self, market_id: str, price: int, quantity: int
-    ) -> TradeResult:
+    async def _execute_sell(self, market_id: str, price: int, quantity: int) -> TradeResult:
         for attempt in range(self.max_retries):
             try:
                 order = await self.client.create_order(
@@ -249,9 +235,7 @@ class TradingExecutor:
 
                 order_id = order.get("order", {}).get("id")
                 if not order_id:
-                    return TradeResult(
-                        success=False, error_message="No order ID returned"
-                    )
+                    return TradeResult(success=False, error_message="No order ID returned")
 
                 logger.info(f"Sell order submitted: {order_id}")
 
@@ -280,9 +264,7 @@ class TradingExecutor:
 
         return TradeResult(success=False, error_message="Max retries exceeded")
 
-    async def _wait_for_fill(
-        self, order_id: str, timeout: Optional[int] = None
-    ) -> Optional[Dict]:
+    async def _wait_for_fill(self, order_id: str, timeout: Optional[int] = None) -> Optional[Dict]:
         timeout = timeout or self.order_timeout
         start_time = time.time()
         retry_count = 0
@@ -351,9 +333,7 @@ class TradingExecutor:
             logger.error(f"Failed to cancel order {order_id}: {e}")
             return False
 
-    def validate_execution(
-        self, opportunity: ArbitrageOpportunity, current_orderbook: Any
-    ) -> Tuple[bool, str]:
+    def validate_execution(self, opportunity: ArbitrageOpportunity, current_orderbook: Any) -> Tuple[bool, str]:
         if opportunity.risk_level == "high":
             return False, "Risk level too high"
 

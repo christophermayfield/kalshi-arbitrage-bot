@@ -3,20 +3,21 @@ Auto-Tuning Engine for Dynamic Profit Thresholds
 Adaptive parameter optimization based on market conditions and performance feedback
 """
 
-from typing import Dict, List, Any, Optional, Tuple
+import asyncio
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import StandardScaler
-import json
-import asyncio
 
-from src.utils.logging_utils import get_logger
 from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 from src.utils.performance_cache import PerformanceCache
 
 logger = get_logger("auto_tuning")
@@ -134,12 +135,8 @@ class AutoTuningEngine:
 
         # Engine configuration
         self.enabled = self.tuning_config.get("enabled", False)
-        self.optimization_objective = OptimizationObjective(
-            self.tuning_config.get("objective", "balanced")
-        )
-        self.retrain_interval_hours = self.tuning_config.get(
-            "retrain_interval_hours", 4
-        )
+        self.optimization_objective = OptimizationObjective(self.tuning_config.get("objective", "balanced"))
+        self.retrain_interval_hours = self.tuning_config.get("retrain_interval_hours", 4)
         self.min_data_points = self.tuning_config.get("min_data_points", 100)
         self.ensemble_models = self.tuning_config.get("ensemble_models", True)
 
@@ -186,9 +183,7 @@ class AutoTuningEngine:
 
             # Keep only recent history (last 7 days)
             cutoff_time = datetime.now() - timedelta(days=7)
-            self.performance_history = [
-                m for m in self.performance_history if m.timestamp > cutoff_time
-            ]
+            self.performance_history = [m for m in self.performance_history if m.timestamp > cutoff_time]
 
             # Detect market regime
             await self._detect_market_regime()
@@ -229,9 +224,7 @@ class AutoTuningEngine:
 
             # Update regime if changed
             if regime != self.current_regime:
-                logger.info(
-                    f"Market regime changed: {self.current_regime.value} -> {regime.value}"
-                )
+                logger.info(f"Market regime changed: {self.current_regime.value} -> {regime.value}")
                 self.current_regime = regime
                 self.regime_history.append((datetime.now(), regime))
 
@@ -258,12 +251,8 @@ class AutoTuningEngine:
 
         # Check performance degradation
         if len(self.performance_history) >= 50:
-            recent_performance = np.mean(
-                [m.total_profit_cents for m in self.performance_history[-20:]]
-            )
-            historical_performance = np.mean(
-                [m.total_profit_cents for m in self.performance_history[:-20]]
-            )
+            recent_performance = np.mean([m.total_profit_cents for m in self.performance_history[-20:]])
+            historical_performance = np.mean([m.total_profit_cents for m in self.performance_history[:-20]])
 
             if recent_performance < historical_performance * 0.8:  # 20% degradation
                 logger.info("Performance degradation detected, triggering optimization")
@@ -292,9 +281,7 @@ class AutoTuningEngine:
             if optimized_params:
                 # Validate and apply new parameters
                 if await self._validate_parameters(optimized_params):
-                    self.parameter_history.append(
-                        (datetime.now(), self.current_parameters)
-                    )
+                    self.parameter_history.append((datetime.now(), self.current_parameters))
                     self.current_parameters = optimized_params
                     self.optimization_count += 1
                     self.last_optimization_time = datetime.now()
@@ -351,25 +338,13 @@ class AutoTuningEngine:
                     ]
 
                     # Target based on optimization objective
-                    if (
-                        self.optimization_objective
-                        == OptimizationObjective.MAXIMIZE_PROFIT
-                    ):
+                    if self.optimization_objective == OptimizationObjective.MAXIMIZE_PROFIT:
                         target = metrics.total_profit_cents
-                    elif (
-                        self.optimization_objective
-                        == OptimizationObjective.MAXIMIZE_SHARPE
-                    ):
+                    elif self.optimization_objective == OptimizationObjective.MAXIMIZE_SHARPE:
                         target = metrics.sharpe_ratio
-                    elif (
-                        self.optimization_objective
-                        == OptimizationObjective.MAXIMIZE_WIN_RATE
-                    ):
+                    elif self.optimization_objective == OptimizationObjective.MAXIMIZE_WIN_RATE:
                         target = metrics.win_rate
-                    elif (
-                        self.optimization_objective
-                        == OptimizationObjective.MINIMIZE_DRAWDOWN
-                    ):
+                    elif self.optimization_objective == OptimizationObjective.MINIMIZE_DRAWDOWN:
                         target = -metrics.max_drawdown_cents
                     else:  # BALANCED
                         # Composite score
@@ -459,9 +434,7 @@ class AutoTuningEngine:
 
                     # Predict performance
                     features_scaled = self.feature_scaler.transform(features)
-                    predicted_performance = self.performance_predictor.predict(
-                        features_scaled
-                    )[0]
+                    predicted_performance = self.performance_predictor.predict(features_scaled)[0]
 
                     # Return negative for minimization
                     return -predicted_performance
@@ -560,9 +533,7 @@ class AutoTuningEngine:
             # Check if improvement over current
             current_profit = await self._simulate_performance(self.current_parameters)
 
-            improvement = (simulated_profit - current_profit) / max(
-                1, abs(current_profit)
-            )
+            improvement = (simulated_profit - current_profit) / max(1, abs(current_profit))
 
             return improvement > -0.05  # Allow up to 5% degradation
 
@@ -588,19 +559,12 @@ class AutoTuningEngine:
             profit_factor = 1.0
 
             # Profit threshold effect
-            profit_ratio = (
-                params.min_profit_cents / self.current_parameters.min_profit_cents
-            )
+            profit_ratio = params.min_profit_cents / self.current_parameters.min_profit_cents
             profit_factor *= np.sqrt(profit_ratio)  # Diminishing returns
 
             # Confidence threshold effect
-            conf_ratio = (
-                params.confidence_threshold
-                / self.current_parameters.confidence_threshold
-            )
-            profit_factor *= (
-                1.0 + conf_ratio * 0.2
-            )  # Higher confidence improves success
+            conf_ratio = params.confidence_threshold / self.current_parameters.confidence_threshold
+            profit_factor *= 1.0 + conf_ratio * 0.2  # Higher confidence improves success
 
             # Risk tolerance effect
             risk_ratio = params.risk_tolerance / self.current_parameters.risk_tolerance
@@ -631,8 +595,7 @@ class AutoTuningEngine:
                     "sharpe_ratio": 0.0,
                 },
                 "regime_history": [
-                    {"timestamp": ts.isoformat(), "regime": regime.value}
-                    for ts, regime in self.regime_history[-10:]
+                    {"timestamp": ts.isoformat(), "regime": regime.value} for ts, regime in self.regime_history[-10:]
                 ],
                 "parameter_changes": len(self.parameter_history),
                 "optimimization_efficiency": self._calculate_optimization_efficiency(),
@@ -650,17 +613,9 @@ class AutoTuningEngine:
 
             # Compare performance before and after optimizations
             recent_params = self.parameter_history[-1][0]
-            performance_before = [
-                m.total_profit_cents
-                for m in self.performance_history
-                if m.timestamp < recent_params
-            ]
+            performance_before = [m.total_profit_cents for m in self.performance_history if m.timestamp < recent_params]
 
-            performance_after = [
-                m.total_profit_cents
-                for m in self.performance_history
-                if m.timestamp >= recent_params
-            ]
+            performance_after = [m.total_profit_cents for m in self.performance_history if m.timestamp >= recent_params]
 
             if not performance_before or not performance_after:
                 return 0.0

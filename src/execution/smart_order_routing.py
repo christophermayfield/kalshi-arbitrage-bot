@@ -3,21 +3,22 @@ Smart Order Routing & Execution Algorithms
 Professional-grade execution system with multiple algorithms and venue optimization
 """
 
-from typing import Dict, List, Any, Optional, Tuple, Union, Callable
+import asyncio
+import math
+import uuid
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+
 import numpy as np
 import pandas as pd
-import asyncio
-from collections import defaultdict, deque
-import uuid
-import math
 
-from src.utils.logging_utils import get_logger
-from src.utils.config import Config
-from src.core.orderbook import OrderBook, OrderBookLevel
 from src.core.arbitrage import ArbitrageOpportunity
+from src.core.orderbook import OrderBook, OrderBookLevel
+from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("smart_order_routing")
 
@@ -161,9 +162,7 @@ class LiquidityAnalyzer:
         self.venues[venue.venue_id] = venue
         logger.info(f"Registered venue: {venue.venue_name}")
 
-    def analyze_market_liquidity(
-        self, market_id: str, orderbooks: Dict[str, OrderBook]
-    ) -> Dict[str, float]:
+    def analyze_market_liquidity(self, market_id: str, orderbooks: Dict[str, OrderBook]) -> Dict[str, float]:
         """Analyze liquidity for a specific market"""
         try:
             liquidity_metrics = {}
@@ -233,10 +232,7 @@ class LiquidityAnalyzer:
                     continue
 
                 # Check size constraints
-                if (
-                    order_size < venue.min_order_size
-                    or order_size > venue.max_order_size
-                ):
+                if order_size < venue.min_order_size or order_size > venue.max_order_size:
                     continue
 
                 # Calculate venue score
@@ -310,9 +306,7 @@ class TWAPAlgorithm:
                     break
 
                 # Execute slice
-                slice_result = await self._execute_slice(
-                    request, current_slice_size, best_venues, orderbooks
-                )
+                slice_result = await self._execute_slice(request, current_slice_size, best_venues, orderbooks)
 
                 # Update totals
                 filled_quantity += slice_result["filled_quantity"]
@@ -328,9 +322,7 @@ class TWAPAlgorithm:
                             "avg_price": 0.0,
                         }
 
-                    venue_breakdown[venue_id]["filled_quantity"] += venue_data[
-                        "filled_quantity"
-                    ]
+                    venue_breakdown[venue_id]["filled_quantity"] += venue_data["filled_quantity"]
                     venue_breakdown[venue_id]["total_cost"] += venue_data["total_cost"]
 
                 # Wait between slices
@@ -338,9 +330,7 @@ class TWAPAlgorithm:
                     await asyncio.sleep(self.slice_interval_seconds)
 
             # Calculate average price
-            avg_price = (
-                total_cost / max(1, filled_quantity) if filled_quantity > 0 else 0
-            )
+            avg_price = total_cost / max(1, filled_quantity) if filled_quantity > 0 else 0
 
             # Create result
             result = ExecutionResult(
@@ -379,9 +369,7 @@ class TWAPAlgorithm:
             orderbook = orderbooks[venue.venue_id]
 
             # Calculate score based on fill probability and spread
-            fill_prob = self._estimate_fill_probability(
-                orderbook, request.side, request.quantity
-            )
+            fill_prob = self._estimate_fill_probability(orderbook, request.side, request.quantity)
             spread_score = self._calculate_spread_score(orderbook)
 
             score = fill_prob * 0.6 + spread_score * 0.4
@@ -392,24 +380,18 @@ class TWAPAlgorithm:
         venue_scores.sort(key=lambda x: x[1], reverse=True)
         return venue_scores
 
-    def _estimate_fill_probability(
-        self, orderbook: OrderBook, side: OrderSide, quantity: int
-    ) -> float:
+    def _estimate_fill_probability(self, orderbook: OrderBook, side: OrderSide, quantity: int) -> float:
         """Estimate fill probability for an order"""
         try:
             if side in [OrderSide.BUY, OrderSide.COVER]:
                 # Buy order - check ask side
                 available_volume = sum(
-                    level.total
-                    for level in orderbook.asks
-                    if level.price <= orderbook.asks[0].price * 1.02
+                    level.total for level in orderbook.asks if level.price <= orderbook.asks[0].price * 1.02
                 )
             else:
                 # Sell order - check bid side
                 available_volume = sum(
-                    level.total
-                    for level in orderbook.bids
-                    if level.price >= orderbook.bids[0].price * 0.98
+                    level.total for level in orderbook.bids if level.price >= orderbook.bids[0].price * 0.98
                 )
 
             return min(1.0, available_volume / max(1, quantity))
@@ -457,17 +439,13 @@ class TWAPAlgorithm:
                 slice_quantity - filled_quantity,
                 slice_quantity * self.participation_rate,
             )
-            actual_fill = min(
-                max_fill, self._get_available_liquidity(orderbook, request.side)
-            )
+            actual_fill = min(max_fill, self._get_available_liquidity(orderbook, request.side))
 
             if actual_fill <= 0:
                 continue
 
             # Calculate execution price
-            execution_price = self._get_execution_price(
-                orderbook, request.side, actual_fill
-            )
+            execution_price = self._get_execution_price(orderbook, request.side, actual_fill)
 
             # Calculate cost
             commission = execution_price * actual_fill * venue.commission_rate
@@ -502,9 +480,7 @@ class TWAPAlgorithm:
         except Exception:
             return 0
 
-    def _get_execution_price(
-        self, orderbook: OrderBook, side: OrderSide, quantity: int
-    ) -> float:
+    def _get_execution_price(self, orderbook: OrderBook, side: OrderSide, quantity: int) -> float:
         """Get estimated execution price"""
         try:
             if side in [OrderSide.BUY, OrderSide.COVER]:
@@ -544,9 +520,7 @@ class TWAPAlgorithm:
                 return orderbook.bids[0].price
             return 0.0
 
-    def _estimate_slippage(
-        self, orderbook: OrderBook, side: OrderSide, quantity: int
-    ) -> float:
+    def _estimate_slippage(self, orderbook: OrderBook, side: OrderSide, quantity: int) -> float:
         """Estimate slippage for an order"""
         try:
             # Simple slippage model based on order size vs depth
@@ -597,15 +571,10 @@ class VWAPAlgorithm:
 
             # Execute based on volume profile
             total_volume = sum(volume_profile.values())
-            target_quantity = min(
-                request.quantity, total_volume * self.participation_rate
-            )
+            target_quantity = min(request.quantity, total_volume * self.participation_rate)
 
             for venue in venues:
-                if (
-                    venue.venue_id not in orderbooks
-                    or filled_quantity >= target_quantity
-                ):
+                if venue.venue_id not in orderbooks or filled_quantity >= target_quantity:
                     continue
 
                 orderbook = orderbooks[venue.venue_id]
@@ -616,21 +585,15 @@ class VWAPAlgorithm:
 
                 # Calculate venue allocation based on volume share
                 venue_share = venue_volume / total_volume
-                venue_quantity = min(
-                    target_quantity * venue_share, request.quantity - filled_quantity
-                )
+                venue_quantity = min(target_quantity * venue_share, request.quantity - filled_quantity)
 
                 if venue_quantity <= 0:
                     continue
 
                 # Execute on this venue
-                execution_price = self._get_vwap_price(
-                    orderbook, request.side, venue_quantity
-                )
+                execution_price = self._get_vwap_price(orderbook, request.side, venue_quantity)
                 commission = execution_price * venue_quantity * venue.commission_rate
-                slippage = self._estimate_vwap_slippage(
-                    orderbook, request.side, venue_quantity
-                )
+                slippage = self._estimate_vwap_slippage(orderbook, request.side, venue_quantity)
                 venue_cost = execution_price * venue_quantity + commission + slippage
 
                 # Update totals
@@ -646,9 +609,7 @@ class VWAPAlgorithm:
                 }
 
             # Calculate average price
-            avg_price = (
-                total_cost / max(1, filled_quantity) if filled_quantity > 0 else 0
-            )
+            avg_price = total_cost / max(1, filled_quantity) if filled_quantity > 0 else 0
 
             # Create result
             result = ExecutionResult(
@@ -670,9 +631,7 @@ class VWAPAlgorithm:
             logger.error(f"VWAP execution failed: {e}")
             raise
 
-    def _calculate_volume_profile(
-        self, orderbooks: Dict[str, OrderBook]
-    ) -> Dict[str, float]:
+    def _calculate_volume_profile(self, orderbooks: Dict[str, OrderBook]) -> Dict[str, float]:
         """Calculate volume profile across venues"""
         try:
             volume_profile = {}
@@ -690,9 +649,7 @@ class VWAPAlgorithm:
         except Exception:
             return {}
 
-    def _get_vwap_price(
-        self, orderbook: OrderBook, side: OrderSide, quantity: int
-    ) -> float:
+    def _get_vwap_price(self, orderbook: OrderBook, side: OrderSide, quantity: int) -> float:
         """Get VWAP execution price"""
         try:
             if side in [OrderSide.BUY, OrderSide.COVER]:
@@ -732,9 +689,7 @@ class VWAPAlgorithm:
                 return orderbook.bids[0].price
             return 0.0
 
-    def _estimate_vwap_slippage(
-        self, orderbook: OrderBook, side: OrderSide, quantity: int
-    ) -> float:
+    def _estimate_vwap_slippage(self, orderbook: OrderBook, side: OrderSide, quantity: int) -> float:
         """Estimate slippage for VWAP execution"""
         # Similar to TWAP but adjusted for volume participation
         return 0.001  # Simplified
@@ -759,13 +714,9 @@ class SmartOrderRouter:
         self.execution_history: deque = deque(maxlen=1000)
 
         # Configuration
-        self.default_algorithm = ExecutionAlgorithm(
-            self.routing_config.get("default_algorithm", "simple")
-        )
+        self.default_algorithm = ExecutionAlgorithm(self.routing_config.get("default_algorithm", "simple"))
         self.max_concurrent_executions = self.routing_config.get("max_concurrent", 10)
-        self.enable_venue_optimization = self.routing_config.get(
-            "enable_venue_optimization", True
-        )
+        self.enable_venue_optimization = self.routing_config.get("enable_venue_optimization", True)
 
         logger.info("Smart order router initialized")
 
@@ -804,9 +755,7 @@ class SmartOrderRouter:
                 raise Exception("No venues or orderbooks available")
 
             # Analyze liquidity
-            self.liquidity_analyzer.analyze_market_liquidity(
-                request.market_id, orderbooks
-            )
+            self.liquidity_analyzer.analyze_market_liquidity(request.market_id, orderbooks)
 
             # Get best venues for this order
             best_venues = self.liquidity_analyzer.get_best_venues(
@@ -829,13 +778,9 @@ class SmartOrderRouter:
             result = await algorithm.execute(request, selected_venues, orderbooks)
 
             # Store execution history
-            self.execution_history.append(
-                {"request": request, "result": result, "timestamp": datetime.now()}
-            )
+            self.execution_history.append({"request": request, "result": result, "timestamp": datetime.now()})
 
-            logger.info(
-                f"Order executed: {request.request_id}, filled: {result.filled_quantity}/{request.quantity}"
-            )
+            logger.info(f"Order executed: {request.request_id}, filled: {result.filled_quantity}/{request.quantity}")
 
             return result
 
@@ -860,10 +805,7 @@ class SmartOrderRouter:
                 venue = self.liquidity_analyzer.venues[venue_id]
 
                 # Check preferred venues
-                if (
-                    request.preferred_venues
-                    and venue_id not in request.preferred_venues
-                ):
+                if request.preferred_venues and venue_id not in request.preferred_venues:
                     continue
 
                 # Check excluded venues
@@ -886,9 +828,7 @@ class SmartOrderRouter:
             logger.error(f"Failed to filter venues: {e}")
             return []
 
-    def _select_algorithm(
-        self, request: OrderRequest, venues: List[LiquidityVenue]
-    ) -> Any:
+    def _select_algorithm(self, request: OrderRequest, venues: List[LiquidityVenue]) -> Any:
         """Select execution algorithm"""
         try:
             # Use requested algorithm if available
@@ -897,17 +837,11 @@ class SmartOrderRouter:
 
             # Algorithm selection logic based on order characteristics
             if request.quantity > 1000:  # Large order
-                return self.algorithms.get(
-                    ExecutionAlgorithm.TWAP, self.algorithms[ExecutionAlgorithm.SIMPLE]
-                )
+                return self.algorithms.get(ExecutionAlgorithm.TWAP, self.algorithms[ExecutionAlgorithm.SIMPLE])
             elif len(venues) > 3:  # Multiple venues
-                return self.algorithms.get(
-                    ExecutionAlgorithm.VWAP, self.algorithms[ExecutionAlgorithm.SIMPLE]
-                )
+                return self.algorithms.get(ExecutionAlgorithm.VWAP, self.algorithms[ExecutionAlgorithm.SIMPLE])
             else:
-                return self.algorithms.get(
-                    self.default_algorithm, self.algorithms[ExecutionAlgorithm.SIMPLE]
-                )
+                return self.algorithms.get(self.default_algorithm, self.algorithms[ExecutionAlgorithm.SIMPLE])
 
         except Exception as e:
             logger.error(f"Failed to select algorithm: {e}")
@@ -958,9 +892,7 @@ class SmartOrderRouter:
                     request = record["request"]
 
                     # Execution time
-                    exec_time = (
-                        result.completed_at - result.started_at
-                    ).total_seconds() * 1000
+                    exec_time = (result.completed_at - result.started_at).total_seconds() * 1000
                     execution_times.append(exec_time)
 
                     # Fill rate
@@ -993,13 +925,9 @@ def create_smart_order_router(config: Config) -> SmartOrderRouter:
     return SmartOrderRouter(config)
 
 
-def create_liquidity_venue(
-    venue_id: str, venue_name: str, venue_type: str = "exchange", **kwargs
-) -> LiquidityVenue:
+def create_liquidity_venue(venue_id: str, venue_name: str, venue_type: str = "exchange", **kwargs) -> LiquidityVenue:
     """Create a liquidity venue"""
-    return LiquidityVenue(
-        venue_id=venue_id, venue_name=venue_name, venue_type=venue_type, **kwargs
-    )
+    return LiquidityVenue(venue_id=venue_id, venue_name=venue_name, venue_type=venue_type, **kwargs)
 
 
 async def execute_arbitrage_with_smart_routing(

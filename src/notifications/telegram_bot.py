@@ -16,9 +16,10 @@ Setup:
 
 import asyncio
 import logging
-from typing import Optional, Dict, Any
 from datetime import datetime
-from telegram import Update, Bot
+from typing import Any, Dict, Optional
+
+from telegram import Bot, Update
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -78,9 +79,7 @@ class TelegramBot:
             self.application.add_handler(CommandHandler("start", self._cmd_start))
             self.application.add_handler(CommandHandler("status", self._cmd_status))
             self.application.add_handler(CommandHandler("pnl", self._cmd_pnl))
-            self.application.add_handler(
-                CommandHandler("positions", self._cmd_positions)
-            )
+            self.application.add_handler(CommandHandler("positions", self._cmd_positions))
             self.application.add_handler(CommandHandler("history", self._cmd_history))
             self.application.add_handler(CommandHandler("stop", self._cmd_stop))
             self.application.add_handler(CommandHandler("resume", self._cmd_resume))
@@ -116,9 +115,7 @@ class TelegramBot:
             return False
 
         try:
-            await self.application.bot.send_message(
-                chat_id=self.chat_id, text=message, parse_mode=parse_mode
-            )
+            await self.application.bot.send_message(chat_id=self.chat_id, text=message, parse_mode=parse_mode)
             return True
         except Exception as e:
             logger.error(f"Failed to send Telegram message: {e}")
@@ -175,9 +172,7 @@ class TelegramBot:
 
     # Command Handlers
 
-    async def _cmd_start(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /start command"""
         welcome_message = """
 🤖 <b>Kalshi Arbitrage Bot</b>
@@ -199,9 +194,7 @@ Welcome! I can help you monitor and control your trading bot.
 """
         await update.message.reply_text(welcome_message, parse_mode="HTML")
 
-    async def _cmd_status(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_status(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /status command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -227,9 +220,7 @@ Welcome! I can help you monitor and control your trading bot.
         except Exception as e:
             await update.message.reply_text(f"❌ Error getting status: {e}")
 
-    async def _cmd_pnl(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_pnl(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /pnl command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -263,9 +254,7 @@ Welcome! I can help you monitor and control your trading bot.
         except Exception as e:
             await update.message.reply_text(f"❌ Error getting P&L: {e}")
 
-    async def _cmd_positions(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_positions(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /positions command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -291,9 +280,7 @@ Welcome! I can help you monitor and control your trading bot.
         except Exception as e:
             await update.message.reply_text(f"❌ Error getting positions: {e}")
 
-    async def _cmd_history(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_history(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /history command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -320,9 +307,7 @@ Welcome! I can help you monitor and control your trading bot.
         except Exception as e:
             await update.message.reply_text(f"❌ Error getting history: {e}")
 
-    async def _cmd_stop(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_stop(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /stop command - Emergency kill switch"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -352,9 +337,7 @@ Welcome! I can help you monitor and control your trading bot.
         except Exception as e:
             await update.message.reply_text(f"❌ Error stopping bot: {e}")
 
-    async def _cmd_resume(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_resume(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /resume command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -370,18 +353,14 @@ Welcome! I can help you monitor and control your trading bot.
                         parse_mode="HTML",
                     )
                 else:
-                    await update.message.reply_text(
-                        "⚠️ Cannot resume - either not stopped or emergency kill"
-                    )
+                    await update.message.reply_text("⚠️ Cannot resume - either not stopped or emergency kill")
             else:
                 await update.message.reply_text("❌ Kill switch not available")
 
         except Exception as e:
             await update.message.reply_text(f"❌ Error resuming bot: {e}")
 
-    async def _cmd_balance(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_balance(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /balance command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -405,9 +384,7 @@ Available: ${balance / 100:.2f}
         except Exception as e:
             await update.message.reply_text(f"❌ Error getting balance: {e}")
 
-    async def _cmd_limits(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_limits(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /limits command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -438,9 +415,7 @@ Cooldown: {config.cooldown_seconds}s between trades
         except Exception as e:
             await update.message.reply_text(f"❌ Error getting limits: {e}")
 
-    async def _cmd_alerts(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_alerts(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /alerts command"""
         if not self.bot_instance:
             await update.message.reply_text("❌ Bot instance not connected")
@@ -456,13 +431,7 @@ Cooldown: {config.cooldown_seconds}s between trades
 
                 message = "🚨 <b>Active Alerts</b>\n\n"
                 for alert in alerts:
-                    emoji = (
-                        "🔴"
-                        if alert["level"] == "critical"
-                        else "⚠️"
-                        if alert["level"] == "warning"
-                        else "ℹ️"
-                    )
+                    emoji = "🔴" if alert["level"] == "critical" else "⚠️" if alert["level"] == "warning" else "ℹ️"
                     message += f"{emoji} {alert['message']}\n"
 
                 await update.message.reply_text(message, parse_mode="HTML")
@@ -472,9 +441,7 @@ Cooldown: {config.cooldown_seconds}s between trades
         except Exception as e:
             await update.message.reply_text(f"❌ Error getting alerts: {e}")
 
-    async def _cmd_help(
-        self, update: Update, context: ContextTypes.DEFAULT_TYPE
-    ) -> None:
+    async def _cmd_help(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /help command"""
         help_message = """
 🤖 <b>Kalshi Arbitrage Bot - Help</b>

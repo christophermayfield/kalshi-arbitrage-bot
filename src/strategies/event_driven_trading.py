@@ -4,19 +4,20 @@ Advanced event detection and automated trading based on market events and news
 """
 
 import asyncio
+import json
 import logging
-from typing import Dict, List, Optional, Tuple, Any, Set
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
-import numpy as np
+from typing import Any, Dict, List, Optional, Set, Tuple
+
 import aiohttp
-import json
-from collections import defaultdict, deque
+import numpy as np
 import redis.asyncio as redis
 
-from .sentiment_analyzer import SentimentAnalyzer
 from ..utils.performance_cache import PerformanceCache
+from .sentiment_analyzer import SentimentAnalyzer
 
 logger = logging.getLogger(__name__)
 
@@ -119,9 +120,7 @@ class EventDrivenTradingSystem:
 
         # Trading parameters
         self.max_events_per_hour = self.event_config.get("max_events_per_hour", 10)
-        self.event_confirmation_time = self.event_config.get(
-            "event_confirmation_time", 60
-        )  # seconds
+        self.event_confirmation_time = self.event_config.get("event_confirmation_time", 60)  # seconds
         self.position_size_base = self.event_config.get("position_size_base", 1000)
 
         # Sentiment thresholds
@@ -148,14 +147,10 @@ class EventDrivenTradingSystem:
         self.volume_subscriptions: Set[str] = set()
 
         # News sources
-        self.news_sources = self.event_config.get(
-            "news_sources", ["crypto_news", "twitter", "reddit", "discord"]
-        )
+        self.news_sources = self.event_config.get("news_sources", ["crypto_news", "twitter", "reddit", "discord"])
 
         # Performance cache
-        self.cache = PerformanceCache(
-            redis_url=config.get("redis_url", "redis://localhost:6379"), default_ttl=60
-        )
+        self.cache = PerformanceCache(redis_url=config.get("redis_url", "redis://localhost:6379"), default_ttl=60)
 
         # HTTP session for API calls
         self.http_session: Optional[aiohttp.ClientSession] = None
@@ -266,14 +261,10 @@ class EventDrivenTradingSystem:
                 return
 
             # Analyze headline sentiment
-            headline_sentiment = await self.sentiment_analyzer.analyze_sentiment(
-                event.headline
-            )
+            headline_sentiment = await self.sentiment_analyzer.analyze_sentiment(event.headline)
 
             # Analyze description sentiment
-            description_sentiment = await self.sentiment_analyzer.analyze_sentiment(
-                event.description
-            )
+            description_sentiment = await self.sentiment_analyzer.analyze_sentiment(event.description)
 
             # Combine sentiments
             combined_sentiment = weighted_average(
@@ -291,9 +282,7 @@ class EventDrivenTradingSystem:
 
             # Calculate confidence based on sentiment strength
             sentiment_deviation = abs(combined_sentiment - 0.5)
-            event.confidence = max(
-                0.5, min(1.0, event.confidence + sentiment_deviation)
-            )
+            event.confidence = max(0.5, min(1.0, event.confidence + sentiment_deviation))
 
         except Exception as e:
             logger.error(f"Event sentiment analysis failed: {e}")
@@ -351,12 +340,9 @@ class EventDrivenTradingSystem:
             for headline in headlines:
                 sentiment = (
                     "positive"
-                    if "bullish" in headline.lower()
-                    or "breaks" in headline.lower()
-                    or "upgrade" in headline.lower()
+                    if "bullish" in headline.lower() or "breaks" in headline.lower() or "upgrade" in headline.lower()
                     else "negative"
-                    if "regulations" in headline.lower()
-                    or "difficulty" in headline.lower()
+                    if "regulations" in headline.lower() or "difficulty" in headline.lower()
                     else "neutral"
                 )
 
@@ -404,9 +390,7 @@ class EventDrivenTradingSystem:
             for tweet in tweets:
                 sentiment = (
                     "positive"
-                    if "🚀" in tweet
-                    or "bullish" in tweet.lower()
-                    or "accumulating" in tweet.lower()
+                    if "🚀" in tweet or "bullish" in tweet.lower() or "accumulating" in tweet.lower()
                     else "negative"
                     if "😤" in tweet or "bearish" in tweet.lower()
                     else "neutral"
@@ -424,9 +408,7 @@ class EventDrivenTradingSystem:
                         "severity": "low",
                         "assets": ["BTC/USDT", "ETH/USDT"],
                         "sentiment": sentiment_score,
-                        "confidence": np.random.uniform(
-                            0.5, 0.7
-                        ),  # Lower confidence for social media
+                        "confidence": np.random.uniform(0.5, 0.7),  # Lower confidence for social media
                         "source": "twitter",
                         "headline": tweet[:50] + "...",
                         "description": tweet,
@@ -457,9 +439,7 @@ class EventDrivenTradingSystem:
             for post in posts:
                 sentiment = (
                     "positive"
-                    if "bullish" in post.lower()
-                    or "explained" in post.lower()
-                    or "partnership" in post.lower()
+                    if "bullish" in post.lower() or "explained" in post.lower() or "partnership" in post.lower()
                     else "negative"
                     if "bearish" in post.lower() or "dip" in post.lower()
                     else "neutral"
@@ -470,11 +450,7 @@ class EventDrivenTradingSystem:
                         "type": "social_media_trend",
                         "severity": "moderate",
                         "assets": ["BTC/USDT", "ETH/USDT", "USDT"],
-                        "sentiment": 0.7
-                        if sentiment == "positive"
-                        else 0.3
-                        if sentiment == "negative"
-                        else 0.5,
+                        "sentiment": 0.7 if sentiment == "positive" else 0.3 if sentiment == "negative" else 0.5,
                         "confidence": np.random.uniform(0.6, 0.8),
                         "source": "reddit",
                         "headline": post[:50] + "...",
@@ -506,9 +482,7 @@ class EventDrivenTradingSystem:
             for message in messages:
                 sentiment = (
                     "positive"
-                    if "buying" in message.lower()
-                    or "bullish" in message.lower()
-                    or "holding" in message.lower()
+                    if "buying" in message.lower() or "bullish" in message.lower() or "holding" in message.lower()
                     else "negative"
                     if "careful" in message.lower()
                     else "neutral"
@@ -519,11 +493,7 @@ class EventDrivenTradingSystem:
                         "type": "social_media_trend",
                         "severity": "low",
                         "assets": ["BTC/USDT", "ETH/USDT"],
-                        "sentiment": 0.75
-                        if sentiment == "positive"
-                        else 0.25
-                        if sentiment == "negative"
-                        else 0.5,
+                        "sentiment": 0.75 if sentiment == "positive" else 0.25 if sentiment == "negative" else 0.5,
                         "confidence": np.random.uniform(0.5, 0.7),
                         "source": "discord",
                         "headline": message[:40] + "...",
@@ -607,9 +577,7 @@ class EventDrivenTradingSystem:
             logger.error(f"Event confirmation check failed: {e}")
             return False
 
-    async def _generate_trading_signals(
-        self, event: MarketEvent
-    ) -> List[Dict[str, Any]]:
+    async def _generate_trading_signals(self, event: MarketEvent) -> List[Dict[str, Any]]:
         """Generate trading signals from event"""
         signals = []
 
@@ -625,8 +593,7 @@ class EventDrivenTradingSystem:
                                 "action": "buy",
                                 "confidence": event.confidence,
                                 "sentiment": event.sentiment_score,
-                                "strength": (event.sentiment_score - 0.5)
-                                * 2,  # Normalize to 0-1
+                                "strength": (event.sentiment_score - 0.5) * 2,  # Normalize to 0-1
                             }
                         )
 
@@ -688,9 +655,7 @@ class EventDrivenTradingSystem:
 
                 # Check daily trade limit
                 today = datetime.now().date()
-                rule_trades_today = self.performance_metrics.get(
-                    f"{rule_id}_trades_today", 0
-                )
+                rule_trades_today = self.performance_metrics.get(f"{rule_id}_trades_today", 0)
                 if rule_trades_today >= rule.max_daily_trades:
                     continue
 
@@ -702,9 +667,7 @@ class EventDrivenTradingSystem:
                 rule.trigger_count += 1
 
                 # Update daily trade counter
-                self.performance_metrics[f"{rule_id}_trades_today"] = (
-                    rule_trades_today + 1
-                )
+                self.performance_metrics[f"{rule_id}_trades_today"] = rule_trades_today + 1
 
             return triggered_rules
 
@@ -734,14 +697,10 @@ class EventDrivenTradingSystem:
                 await self._execute_close_all(assets, event)
 
             elif action == TradingAction.REDUCE_POSITION:
-                await self._execute_reduce_position(
-                    assets[0], 0.5, event
-                )  # Reduce by 50%
+                await self._execute_reduce_position(assets[0], 0.5, event)  # Reduce by 50%
 
             elif action == TradingAction.INCREASE_POSITION:
-                await self._execute_increase_position(
-                    assets[0], 0.5, event
-                )  # Increase by 50%
+                await self._execute_increase_position(assets[0], 0.5, event)  # Increase by 50%
 
             elif action == TradingAction.ADJUST_STOPS:
                 await self._execute_adjust_stops(assets, event)
@@ -757,9 +716,7 @@ class EventDrivenTradingSystem:
         """Execute buy order"""
         try:
             # In production, this would execute actual trades
-            logger.info(
-                f"Event-driven BUY: {asset} size={size} from event {event.event_id}"
-            )
+            logger.info(f"Event-driven BUY: {asset} size={size} from event {event.event_id}")
 
             # Store execution record
             execution = {
@@ -772,9 +729,7 @@ class EventDrivenTradingSystem:
                 "sentiment": event.sentiment_score,
             }
 
-            await self.cache.set(
-                f"event_execution:{datetime.now().timestamp()}", execution, ttl=86400
-            )
+            await self.cache.set(f"event_execution:{datetime.now().timestamp()}", execution, ttl=86400)
 
         except Exception as e:
             logger.error(f"Buy execution failed for {asset}: {e}")
@@ -782,9 +737,7 @@ class EventDrivenTradingSystem:
     async def _execute_sell(self, asset: str, size: float, event: MarketEvent) -> None:
         """Execute sell order"""
         try:
-            logger.info(
-                f"Event-driven SELL: {asset} size={size} from event {event.event_id}"
-            )
+            logger.info(f"Event-driven SELL: {asset} size={size} from event {event.event_id}")
 
             execution = {
                 "event_id": event.event_id,
@@ -796,9 +749,7 @@ class EventDrivenTradingSystem:
                 "sentiment": event.sentiment_score,
             }
 
-            await self.cache.set(
-                f"event_execution:{datetime.now().timestamp()}", execution, ttl=86400
-            )
+            await self.cache.set(f"event_execution:{datetime.now().timestamp()}", execution, ttl=86400)
 
         except Exception as e:
             logger.error(f"Sell execution failed for {asset}: {e}")
@@ -807,46 +758,32 @@ class EventDrivenTradingSystem:
         """Execute close all positions"""
         try:
             for asset in assets:
-                logger.info(
-                    f"Event-driven CLOSE ALL: {asset} from event {event.event_id}"
-                )
+                logger.info(f"Event-driven CLOSE ALL: {asset} from event {event.event_id}")
 
         except Exception as e:
             logger.error(f"Close all execution failed: {e}")
 
-    async def _execute_reduce_position(
-        self, asset: str, reduction_pct: float, event: MarketEvent
-    ) -> None:
+    async def _execute_reduce_position(self, asset: str, reduction_pct: float, event: MarketEvent) -> None:
         """Execute position reduction"""
         try:
-            logger.info(
-                f"Event-driven REDUCE POSITION: {asset} by {reduction_pct:.0%} from event {event.event_id}"
-            )
+            logger.info(f"Event-driven REDUCE POSITION: {asset} by {reduction_pct:.0%} from event {event.event_id}")
 
         except Exception as e:
             logger.error(f"Position reduction failed for {asset}: {e}")
 
-    async def _execute_increase_position(
-        self, asset: str, increase_pct: float, event: MarketEvent
-    ) -> None:
+    async def _execute_increase_position(self, asset: str, increase_pct: float, event: MarketEvent) -> None:
         """Execute position increase"""
         try:
-            logger.info(
-                f"Event-driven INCREASE POSITION: {asset} by {increase_pct:.0%} from event {event.event_id}"
-            )
+            logger.info(f"Event-driven INCREASE POSITION: {asset} by {increase_pct:.0%} from event {event.event_id}")
 
         except Exception as e:
             logger.error(f"Position increase failed for {asset}: {e}")
 
-    async def _execute_adjust_stops(
-        self, assets: List[str], event: MarketEvent
-    ) -> None:
+    async def _execute_adjust_stops(self, assets: List[str], event: MarketEvent) -> None:
         """Execute stop loss adjustments"""
         try:
             for asset in assets:
-                logger.info(
-                    f"Event-driven ADJUST STOPS: {asset} from event {event.event_id}"
-                )
+                logger.info(f"Event-driven ADJUST STOPS: {asset} from event {event.event_id}")
 
         except Exception as e:
             logger.error(f"Stop adjustment failed: {e}")
@@ -981,14 +918,10 @@ class EventDrivenTradingSystem:
             one_hour_ago = now - timedelta(hours=1)
 
             # Count events in last hour
-            recent_events = [
-                event for event in self.event_history if event.timestamp >= one_hour_ago
-            ]
+            recent_events = [event for event in self.event_history if event.timestamp >= one_hour_ago]
 
             if len(recent_events) >= self.max_events_per_hour:
-                logger.warning(
-                    f"Event rate limit exceeded: {len(recent_events)} events in last hour"
-                )
+                logger.warning(f"Event rate limit exceeded: {len(recent_events)} events in last hour")
                 # Could implement throttling or alerting here
 
         except Exception as e:
@@ -1001,9 +934,7 @@ class EventDrivenTradingSystem:
             cutoff_time = datetime.now() - timedelta(hours=1)
 
             events_to_remove = [
-                event_id
-                for event_id, event in self.active_events.items()
-                if event.timestamp < cutoff_time
+                event_id for event_id, event in self.active_events.items() if event.timestamp < cutoff_time
             ]
 
             for event_id in events_to_remove:
@@ -1025,9 +956,7 @@ class EventDrivenTradingSystem:
                 EventSeverity.CRITICAL: logging.CRITICAL,
             }.get(event.severity, logging.INFO)
 
-            logger.log(
-                log_level, f"EVENT [{event.event_type.value.upper()}] {event.headline}"
-            )
+            logger.log(log_level, f"EVENT [{event.event_type.value.upper()}] {event.headline}")
             logger.log(
                 log_level,
                 f"  Sentiment: {event.sentiment_score:.2f}, Confidence: {event.confidence:.2f}",
@@ -1041,9 +970,7 @@ class EventDrivenTradingSystem:
         """Get comprehensive event-driven trading report"""
         try:
             # Calculate event statistics
-            event_stats = defaultdict(
-                lambda: {"count": 0, "avg_sentiment": 0, "avg_confidence": 0}
-            )
+            event_stats = defaultdict(lambda: {"count": 0, "avg_sentiment": 0, "avg_confidence": 0})
 
             for event in self.event_history:
                 event_type = event.event_type.value
@@ -1054,12 +981,8 @@ class EventDrivenTradingSystem:
             # Calculate averages
             for event_type in event_stats:
                 if event_stats[event_type]["count"] > 0:
-                    event_stats[event_type]["avg_sentiment"] /= event_stats[event_type][
-                        "count"
-                    ]
-                    event_stats[event_type]["avg_confidence"] /= event_stats[
-                        event_type
-                    ]["count"]
+                    event_stats[event_type]["avg_sentiment"] /= event_stats[event_type]["count"]
+                    event_stats[event_type]["avg_confidence"] /= event_stats[event_type]["count"]
 
             return {
                 "active_events": len(self.active_events),
@@ -1072,18 +995,14 @@ class EventDrivenTradingSystem:
                         "sentiment": e.sentiment_score,
                         "timestamp": e.timestamp.isoformat(),
                     }
-                    for e in list(self.active_events.values())[
-                        -10:
-                    ]  # Last 10 active events
+                    for e in list(self.active_events.values())[-10:]  # Last 10 active events
                 ],
                 "event_statistics": dict(event_stats),
                 "trading_rules_status": {
                     rule_id: {
                         "enabled": rule.enabled,
                         "trigger_count": rule.trigger_count,
-                        "last_triggered": rule.last_triggered.isoformat()
-                        if rule.last_triggered
-                        else None,
+                        "last_triggered": rule.last_triggered.isoformat() if rule.last_triggered else None,
                     }
                     for rule_id, rule in self.trading_rules.items()
                 },
@@ -1123,11 +1042,7 @@ async def create_event_driven_system(
 
 def weighted_average(values: List[float], weights: List[float]) -> float:
     """Calculate weighted average"""
-    return (
-        sum(v * w for v, w in zip(values, weights)) / sum(weights)
-        if weights and values
-        else 0.5
-    )
+    return sum(v * w for v, w in zip(values, weights)) / sum(weights) if weights and values else 0.5
 
 
 def calculate_event_impact_score(event: MarketEvent) -> float:

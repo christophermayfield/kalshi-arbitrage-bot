@@ -28,7 +28,7 @@ kalshi:
 ```bash
 # Test API connection in demo mode first
 python3 -c "
-from src.clients.kalexi_client import KalshiClient
+from src.clients.kalshi_client import KalshiClient
 client = KalshiClient(demo_mode=True)
 print('✅ Kalshi connection successful!')
 print(f'Balance: {client.get_balance()}')

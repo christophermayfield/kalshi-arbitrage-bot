@@ -1,9 +1,11 @@
-import logging
 import json
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
-from logging.handlers import SysLogHandler
+import logging
 import threading
+from datetime import datetime, timezone
+from logging.handlers import SysLogHandler
+from typing import Any, Dict, Optional
+
+import httpx
 
 from src.utils.logging_utils import get_logger
 
@@ -17,7 +19,7 @@ class LogAggregator:
         syslog_host: Optional[str] = None,
         syslog_port: int = 514,
         json_format: bool = True,
-        tags: Optional[Dict[str, str]] = None
+        tags: Optional[Dict[str, str]] = None,
     ):
         self.enabled = enabled
         self.json_format = json_format
@@ -30,11 +32,8 @@ class LogAggregator:
 
     def _setup_syslog(self, host: str, port: int) -> None:
         try:
-            self._syslog_handler = SysLogHandler(
-                address=(host, port),
-                facility=SysLogHandler.LOG_LOCAL0
-            )
-            formatter = logging.Formatter('%(name)s - %(levelname)s - %(message)s')
+            self._syslog_handler = SysLogHandler(address=(host, port), facility=SysLogHandler.LOG_LOCAL0)
+            formatter = logging.Formatter("%(name)s - %(levelname)s - %(message)s")
             self._syslog_handler.setFormatter(formatter)
         except Exception as e:
             logger.warning(f"Failed to setup syslog: {e}")
@@ -53,19 +52,19 @@ class LogAggregator:
         class JsonFormatter(logging.Formatter):
             def format(self, record: logging.LogRecord) -> str:
                 log_data = {
-                    'timestamp': datetime.now(timezone.utc).isoformat(),
-                    'level': record.levelname,
-                    'logger': record.name,
-                    'message': record.getMessage(),
-                    'module': record.module,
-                    'function': record.funcName,
-                    'line': record.lineno
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "level": record.levelname,
+                    "logger": record.name,
+                    "message": record.getMessage(),
+                    "module": record.module,
+                    "function": record.funcName,
+                    "line": record.lineno,
                 }
 
                 if record.exc_info:
-                    log_data['exception'] = self.formatException(record.exc_info)
+                    log_data["exception"] = self.formatException(record.exc_info)
 
-                if hasattr(record, 'extra_data'):
+                if hasattr(record, "extra_data"):
                     log_data.update(record.extra_data)
 
                 log_data.update(self.tags)
@@ -100,7 +99,7 @@ class ElasticsearchLogger:
         index: str = "arbitrage-logs",
         username: Optional[str] = None,
         password: Optional[str] = None,
-        enabled: bool = False
+        enabled: bool = False,
     ):
         self.enabled = enabled
         self.index = index
@@ -109,10 +108,8 @@ class ElasticsearchLogger:
         if enabled and hosts:
             try:
                 from elasticsearch import Elasticsearch
-                self._client = Elasticsearch(
-                    hosts=hosts,
-                    basic_auth=(username, password) if username else None
-                )
+
+                self._client = Elasticsearch(hosts=hosts, basic_auth=(username, password) if username else None)
             except ImportError:
                 logger.warning("elasticsearch package not installed")
 
@@ -121,42 +118,28 @@ class ElasticsearchLogger:
             return
 
         try:
-            document['@timestamp'] = datetime.now(timezone.utc).isoformat()
+            document["@timestamp"] = datetime.now(timezone.utc).isoformat()
             self._client.index(index=self.index, document=document)
         except Exception as e:
             logger.warning(f"Failed to send log to Elasticsearch: {e}")
 
     async def log_trade(self, trade_data: Dict[str, Any]) -> None:
-        await self.log({
-            'type': 'trade',
-            'data': trade_data
-        })
+        await self.log({"type": "trade", "data": trade_data})
 
     async def log_opportunity(self, opp_data: Dict[str, Any]) -> None:
-        await self.log({
-            'type': 'opportunity',
-            'data': opp_data
-        })
+        await self.log({"type": "opportunity", "data": opp_data})
 
     async def log_metric(self, metric_name: str, value: float, tags: Dict[str, str] = None) -> None:
-        await self.log({
-            'type': 'metric',
-            'name': metric_name,
-            'value': value,
-            'tags': tags or {}
-        })
+        await self.log({"type": "metric", "name": metric_name, "value": value, "tags": tags or {}})
 
 
 class LokiLogger:
     def __init__(
-        self,
-        url: str = "http://localhost:3100",
-        labels: Optional[Dict[str, str]] = None,
-        enabled: bool = False
+        self, url: str = "http://localhost:3100", labels: Optional[Dict[str, str]] = None, enabled: bool = False
     ):
         self.enabled = enabled
-        self.url = url.rstrip('/')
-        self.labels = labels or {'job': 'arbitrage-bot'}
+        self.url = url.rstrip("/")
+        self.labels = labels or {"job": "arbitrage-bot"}
         self._batch: list = []
         self._batch_size = 100
         self._flush_interval = 5
@@ -171,27 +154,19 @@ class LokiLogger:
         self._batch = []
 
         payload = {
-            'streams': [
+            "streams": [
                 {
-                    'stream': self.labels,
-                    'values': [
-                        [
-                            str(int(datetime.now(timezone.utc).timestamp() * 1e9)),
-                            json.dumps(entry)
-                        ]
-                        for entry in batch
-                    ]
+                    "stream": self.labels,
+                    "values": [
+                        [str(int(datetime.now(timezone.utc).timestamp() * 1e9)), json.dumps(entry)] for entry in batch
+                    ],
                 }
             ]
         }
 
         try:
             async with httpx.AsyncClient() as client:
-                await client.post(
-                    f"{self.url}/loki/api/v1/push",
-                    json=payload,
-                    timeout=10.0
-                )
+                await client.post(f"{self.url}/loki/api/v1/push", json=payload, timeout=10.0)
         except Exception as e:
             logger.warning(f"Failed to send logs to Loki: {e}")
 
@@ -199,11 +174,7 @@ class LokiLogger:
         if not self.enabled:
             return
 
-        entry = {
-            'level': level,
-            'message': message,
-            'labels': extra_labels or {}
-        }
+        entry = {"level": level, "message": message, "labels": extra_labels or {}}
 
         with self._lock:
             self._batch.append(entry)
@@ -220,9 +191,9 @@ class LokiLogger:
 
 def create_log_aggregator(config: Dict[str, Any]) -> LogAggregator:
     return LogAggregator(
-        enabled=config.get('enabled', False),
-        syslog_host=config.get('syslog_host'),
-        syslog_port=config.get('syslog_port', 514),
-        json_format=config.get('json_format', True),
-        tags=config.get('tags')
+        enabled=config.get("enabled", False),
+        syslog_host=config.get("syslog_host"),
+        syslog_port=config.get("syslog_port", 514),
+        json_format=config.get("json_format", True),
+        tags=config.get("tags"),
     )

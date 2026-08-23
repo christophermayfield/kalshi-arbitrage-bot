@@ -1,35 +1,41 @@
 import asyncio
+import os
 import signal
 import sys
-import os
 import uuid
-from typing import Dict, Set, Optional, Any
-from datetime import datetime, timezone
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional, Set
 
-from src.utils.config import Config
-from src.utils.logging_utils import setup_logging, get_logger
-from src.utils.database import Database
+from src.analytics.limited_position_sizing import LimitedRiskPositionSizer
 from src.clients.kalshi_client import KalshiClient
 from src.clients.websocket_client import KalshiWebSocketClient
-from src.core.orderbook import OrderBook
 from src.core.arbitrage import ArbitrageDetector, ArbitrageOpportunity
-from src.core.portfolio import PortfolioManager
 from src.core.circuit_breaker import (
-    CircuitBreakerManager,
-    CircuitBreakerConfig,
-    CircuitState,
     CircuitBreaker,
+    CircuitBreakerConfig,
+    CircuitBreakerManager,
+    CircuitState,
 )
-from src.execution.trading import TradingExecutor
-from src.execution.paper_trading import PaperTradingSimulator
+from src.core.limited_risk_manager import LimitedRiskConfig, LimitedRiskManager
+from src.core.orderbook import OrderBook
+from src.core.portfolio import PortfolioManager
 from src.execution.limited_risk_executor import LimitedRiskExecutor
-from src.core.limited_risk_manager import LimitedRiskManager, LimitedRiskConfig
-from src.analytics.limited_position_sizing import LimitedRiskPositionSizer
+from src.execution.paper_trading import PaperTradingSimulator
+from src.execution.trading import TradingExecutor
+from src.monitoring.advanced_monitoring import (
+    AlertManager,
+    HealthChecker,
+    MetricsCollector,
+)
 from src.monitoring.limited_risk_metrics import LimitedRiskMetrics
-from src.utils.rate_limiter import RateLimiter, RateLimitConfig
-from src.utils.redis_client import RedisClient
 from src.monitoring.webhooks import WebhookHandler, WebhookMessage, WebhookProvider
+from src.utils.config import Config
+from src.utils.database import Database
+from src.utils.logging_utils import get_logger, setup_logging
+from src.utils.production_hardening import GracefulShutdown, RetryPolicy, StateRecovery
+from src.utils.rate_limiter import RateLimitConfig, RateLimiter
+from src.utils.redis_client import RedisClient
 
 logger = get_logger("main")
 
@@ -160,15 +166,22 @@ class ArbitrageBot:
 
         self.webhook_handler: Optional[WebhookHandler] = None
 
+        # Production hardening (graceful shutdown, retries, state recovery)
+        self.graceful_shutdown: Optional[GracefulShutdown] = None
+        self.retry_policy: Optional[RetryPolicy] = None
+        self.state_recovery: Optional[StateRecovery] = None
+        self.metrics_collector: Optional[MetricsCollector] = None
+        self.alert_manager: Optional[AlertManager] = None
+        self.health_checker: Optional[HealthChecker] = None
+        self._init_production_hardening()
+
         # Initialize Limited Risk Trading Mode
         self.limited_risk_manager: Optional[LimitedRiskManager] = None
         self.limited_risk_executor: Optional[LimitedRiskExecutor] = None
         self.limited_risk_metrics: Optional[LimitedRiskMetrics] = None
         self.limited_risk_sizer: Optional[LimitedRiskPositionSizer] = None
         self._init_limited_risk_mode()
-        self._market_refresh_interval = self.config.get(
-            "monitoring.scan_interval_seconds", 5.0
-        )
+        self._market_refresh_interval = self.config.get("monitoring.scan_interval_seconds", 5.0)
         self._market_refresh_task: Optional[asyncio.Task] = None
 
         # Multi-exchange engine (optional)
@@ -176,10 +189,41 @@ class ArbitrageBot:
         if config.get("multi_exchange.enabled", False):
             try:
                 from src.exchange.multi_exchange import create_multi_exchange_engine
+
                 self.multi_exchange_engine = create_multi_exchange_engine(config)
                 logger.info("Multi-exchange arbitrage engine initialized")
             except Exception as e:
                 logger.warning(f"Failed to initialize multi-exchange engine: {e}")
+
+    def _init_production_hardening(self) -> None:
+        """Initialize production hardening systems when enabled in config."""
+        if not self.config.get("hardening.enabled", True):
+            logger.info("Production hardening: disabled in configuration")
+            return
+
+        self.graceful_shutdown = GracefulShutdown()
+        self.retry_policy = RetryPolicy(
+            max_retries=self.config.get("hardening.retry_max", 3),
+            base_delay=self.config.get("hardening.retry_base_delay", 1.0),
+            max_delay=self.config.get("hardening.retry_max_delay", 60.0),
+        )
+        self.state_recovery = StateRecovery(state_file=self.config.get("hardening.state_file", "data/bot_state.json"))
+        self.metrics_collector = MetricsCollector()
+        self.alert_manager = AlertManager()
+        self.health_checker = HealthChecker()
+        logger.info("Production hardening initialized")
+
+    async def _fetch_balance_with_retry(self) -> int:
+        """Fetch account balance in cents with optional retry policy."""
+        if self.retry_policy:
+            balance_data = await self.retry_policy.execute(self.client.get_balance)
+        else:
+            balance_data = self.client.get_balance()
+
+        if isinstance(balance_data, dict):
+            raw_balance = balance_data.get("balance", balance_data.get("balance_cents", 0))
+            return int(raw_balance or 0)
+        return int(balance_data)
 
     def _init_limited_risk_mode(self) -> None:
         """Initialize limited risk trading mode if enabled in config."""
@@ -195,37 +239,19 @@ class ArbitrageBot:
                 min_trade_cents=self.config.limited_risk_min_cents,
                 max_trade_cents=self.config.limited_risk_max_cents,
                 max_daily_trades=self.config.get("limited_risk.max_daily_trades", 10),
-                max_daily_loss_cents=self.config.get(
-                    "limited_risk.max_daily_loss_cents", 5000
-                ),
+                max_daily_loss_cents=self.config.get("limited_risk.max_daily_loss_cents", 5000),
                 cooldown_seconds=self.config.get("limited_risk.cooldown_seconds", 60),
-                require_confirmation=self.config.get(
-                    "limited_risk.require_confirmation", False
-                ),
-                min_profit_after_fees_cents=self.config.get(
-                    "limited_risk.min_profit_after_fees_cents", 50
-                ),
-                max_fee_percent_of_profit=self.config.get(
-                    "limited_risk.max_fee_percent_of_profit", 50.0
-                ),
-                illiquid_volume_threshold_cents=self.config.get(
-                    "limited_risk.illiquid_volume_threshold_cents", 100000
-                ),
-                progressive_scaling_enabled=self.config.get(
-                    "limited_risk.progressive_scaling.enabled", True
-                ),
-                scaling_threshold_trades=self.config.get(
-                    "limited_risk.progressive_scaling.threshold_trades", 10
-                ),
+                require_confirmation=self.config.get("limited_risk.require_confirmation", False),
+                min_profit_after_fees_cents=self.config.get("limited_risk.min_profit_after_fees_cents", 50),
+                max_fee_percent_of_profit=self.config.get("limited_risk.max_fee_percent_of_profit", 50.0),
+                illiquid_volume_threshold_cents=self.config.get("limited_risk.illiquid_volume_threshold_cents", 100000),
+                progressive_scaling_enabled=self.config.get("limited_risk.progressive_scaling.enabled", True),
+                scaling_threshold_trades=self.config.get("limited_risk.progressive_scaling.threshold_trades", 10),
                 scaling_profitable_streak_required=self.config.get(
                     "limited_risk.progressive_scaling.profitable_streak_required", True
                 ),
-                scaling_increment_cents=self.config.get(
-                    "limited_risk.progressive_scaling.increment_cents", 500
-                ),
-                max_trade_cents_scaled=self.config.get(
-                    "limited_risk.progressive_scaling.max_trade_cents", 3000
-                ),
+                scaling_increment_cents=self.config.get("limited_risk.progressive_scaling.increment_cents", 500),
+                max_trade_cents_scaled=self.config.get("limited_risk.progressive_scaling.max_trade_cents", 3000),
                 excluded_markets=self.config.get("limited_risk.excluded_markets", []),
             )
 
@@ -235,9 +261,7 @@ class ArbitrageBot:
                 base_executor=self.executor, risk_manager=self.limited_risk_manager
             )
             self.limited_risk_metrics = LimitedRiskMetrics(self.limited_risk_manager)
-            self.limited_risk_sizer = LimitedRiskPositionSizer(
-                self.limited_risk_manager
-            )
+            self.limited_risk_sizer = LimitedRiskPositionSizer(self.limited_risk_manager)
 
             logger.info("=" * 60)
             logger.info("LIMITED RISK TRADING MODE INITIALIZED")
@@ -245,16 +269,12 @@ class ArbitrageBot:
             logger.info(
                 f"Trade size range: ${lr_config.min_trade_cents / 100:.2f} - ${lr_config.max_trade_cents / 100:.2f}"
             )
-            logger.info(
-                f"Auto-enable threshold: ${lr_config.auto_enable_balance_cents / 100:.2f}"
-            )
+            logger.info(f"Auto-enable threshold: ${lr_config.auto_enable_balance_cents / 100:.2f}")
             logger.info(
                 f"Daily limits: {lr_config.max_daily_trades} trades, ${lr_config.max_daily_loss_cents / 100:.2f} loss"
             )
             logger.info(f"Cooldown: {lr_config.cooldown_seconds}s between trades")
-            logger.info(
-                f"Progressive scaling: {'Enabled' if lr_config.progressive_scaling_enabled else 'Disabled'}"
-            )
+            logger.info(f"Progressive scaling: {'Enabled' if lr_config.progressive_scaling_enabled else 'Disabled'}")
             logger.info("=" * 60)
 
         except Exception as e:
@@ -273,20 +293,18 @@ class ArbitrageBot:
         await self._check_exchange_status()
 
         try:
-            real_balance = await self.client.get_balance()
-            self.portfolio.set_balance(real_balance)
-            logger.info(f"Real balance synced: ${real_balance:.2f}")
+            real_balance_cents = await self._fetch_balance_with_retry()
+            self.portfolio.set_balance(real_balance_cents)
+            logger.info(f"Real balance synced: ${real_balance_cents / 100:.2f}")
 
             # Check if limited risk mode should auto-enable
             if self.limited_risk_manager:
-                self.limited_risk_manager.check_auto_enable(int(real_balance * 100))
+                self.limited_risk_manager.check_auto_enable(real_balance_cents)
                 if self.limited_risk_manager.enabled:
-                    logger.info(
-                        f"Limited Risk Mode: ACTIVE (Balance: ${real_balance:.2f})"
-                    )
+                    logger.info(f"Limited Risk Mode: ACTIVE (Balance: ${real_balance_cents / 100:.2f})")
                 else:
                     logger.info(
-                        f"Limited Risk Mode: Inactive (Balance: ${real_balance:.2f} above threshold)"
+                        f"Limited Risk Mode: Inactive (Balance: ${real_balance_cents / 100:.2f} above threshold)"
                     )
         except Exception as e:
             logger.error(f"Failed to sync balance, using default: {e}")
@@ -310,14 +328,10 @@ class ArbitrageBot:
         cb_config = CircuitBreakerConfig(
             failure_threshold=self.config.get("risk.circuit_breaker_threshold", 5),
             success_threshold=3,
-            timeout_seconds=self.config.get(
-                "risk.circuit_breaker_window_seconds", 60.0
-            ),
+            timeout_seconds=self.config.get("risk.circuit_breaker_window_seconds", 60.0),
             half_open_max_calls=3,
         )
-        self._trade_circuit = self._circuit_breaker_manager.get_or_create(
-            "trade_execution", cb_config
-        )
+        self._trade_circuit = self._circuit_breaker_manager.get_or_create("trade_execution", cb_config)
         logger.info("Circuit breakers initialized")
 
     async def _initialize_websocket(self) -> None:
@@ -347,14 +361,10 @@ class ArbitrageBot:
                     await self.ws_client.authenticate()
                     logger.info("WebSocket authenticated successfully")
                 else:
-                    logger.warning(
-                        f"Private key not found at {private_key_path}, using unauthenticated mode"
-                    )
+                    logger.warning(f"Private key not found at {private_key_path}, using unauthenticated mode")
                     await self.ws_client.connect()
             else:
-                logger.info(
-                    "No API credentials configured, connecting in unauthenticated mode"
-                )
+                logger.info("No API credentials configured, connecting in unauthenticated mode")
                 await self.ws_client.connect()
 
             self.ws_client.on("orderbook_delta")(self._handle_orderbook_update)
@@ -383,9 +393,7 @@ class ArbitrageBot:
                     await self.ws_client.subscribe_orderbook(market_id)
                     self.subscribed_markets.add(market_id)
 
-            logger.info(
-                f"Subscribed to {len(self.subscribed_markets)} market orderbooks"
-            )
+            logger.info(f"Subscribed to {len(self.subscribed_markets)} market orderbooks")
 
         except Exception as e:
             logger.error(f"Failed to fetch initial markets: {e}")
@@ -455,15 +463,11 @@ class ArbitrageBot:
             while self.running:
                 try:
                     if self._detection_running and len(self.orderbooks) >= 2:
-                        opportunities = await self.detector.scan_for_opportunities(
-                            self.orderbooks
-                        )
+                        opportunities = await self.detector.scan_for_opportunities(self.orderbooks)
                         opportunities = self.detector.filter_by_threshold(opportunities)
 
                         if opportunities:
-                            logger.info(
-                                f"Found {len(opportunities)} arbitrage opportunities"
-                            )
+                            logger.info(f"Found {len(opportunities)} arbitrage opportunities")
 
                             for opp in opportunities[:5]:
                                 asyncio.create_task(self._execute_opportunity(opp))
@@ -574,8 +578,7 @@ class ArbitrageBot:
                     "spread_percent": orderbook.get_spread_percent(),
                     "bid_depth_5": sum(l.count for l in orderbook.bids[:5]),
                     "ask_depth_5": sum(l.count for l in orderbook.asks[:5]),
-                    "total_volume": sum(l.total for l in orderbook.bids)
-                    + sum(l.total for l in orderbook.asks),
+                    "total_volume": sum(l.total for l in orderbook.bids) + sum(l.total for l in orderbook.asks),
                     "liquidity_score": orderbook.get_liquidity_score(),
                 }
                 await self.db.save_market_data_snapshot(snapshot_data)
@@ -587,13 +590,9 @@ class ArbitrageBot:
         try:
             exchange_positions = self.client.get_positions()
             if exchange_positions:
-                for market_id, position in exchange_positions.get(
-                    "positions", {}
-                ).items():
+                for market_id, position in exchange_positions.get("positions", {}).items():
                     self.portfolio.positions[market_id] = position
-                logger.debug(
-                    f"Reconciled {len(exchange_positions.get('positions', {}))} positions"
-                )
+                logger.debug(f"Reconciled {len(exchange_positions.get('positions', {}))} positions")
 
             exchange_balance = self.client.get_balance()
             if exchange_balance:
@@ -613,9 +612,7 @@ class ArbitrageBot:
             if not trading_active:
                 logger.warning("Trading is not active")
 
-            logger.info(
-                f"Exchange status - Active: {exchange_active}, Trading: {trading_active}"
-            )
+            logger.info(f"Exchange status - Active: {exchange_active}, Trading: {trading_active}")
 
         except Exception as e:
             logger.error(f"Failed to check exchange status: {e}")
@@ -628,7 +625,7 @@ class ArbitrageBot:
                 or f"sqlite:///{self.config.get('database.path', 'data/arbitrage.db')}"
             )
             if db_url.startswith("sqlite:///"):
-                db_path = db_url[len("sqlite:///"):]
+                db_path = db_url[len("sqlite:///") :]
                 os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
             self.db = Database(database_url=db_url)
             self.db.create_tables()
@@ -724,17 +721,13 @@ class ArbitrageBot:
         CorrelationContext.set(corr_id)
 
         if self._trade_circuit and self._trade_circuit.state == CircuitState.OPEN:
-            correlated_logger.warning(
-                f"Circuit breaker is OPEN, skipping execution of {opportunity.id}"
-            )
+            correlated_logger.warning(f"Circuit breaker is OPEN, skipping execution of {opportunity.id}")
             CorrelationContext.clear()
             return
 
         allowed, wait_time = await self.rate_limiter.acquire("trade")
         if not allowed:
-            correlated_logger.warning(
-                f"Rate limit reached, waiting {wait_time:.2f}s before executing {opportunity.id}"
-            )
+            correlated_logger.warning(f"Rate limit reached, waiting {wait_time:.2f}s before executing {opportunity.id}")
             await asyncio.sleep(wait_time)
 
         # Check if limited risk mode is active and adjust opportunity
@@ -747,24 +740,21 @@ class ArbitrageBot:
                 return
 
             # Adjust opportunity for limited risk constraints
-            adjusted_opp = self.limited_risk_sizer.adjust_opportunity_for_limited_risk(
-                opportunity
-            )
+            if self.limited_risk_sizer is None:
+                correlated_logger.warning("Limited risk sizer not initialized")
+                CorrelationContext.clear()
+                return
+
+            adjusted_opp = self.limited_risk_sizer.adjust_opportunity_for_limited_risk(opportunity)
             if adjusted_opp is None:
-                correlated_logger.debug(
-                    f"Opportunity {opportunity.id} cannot fit in $10-$15 range"
-                )
+                correlated_logger.debug(f"Opportunity {opportunity.id} cannot fit in $10-$15 range")
                 CorrelationContext.clear()
                 return
 
             # Check market eligibility
-            is_eligible, eligibility_reason = (
-                self.limited_risk_manager.is_market_eligible(opportunity.market_id_1)
-            )
+            is_eligible, eligibility_reason = self.limited_risk_manager.is_market_eligible(opportunity.market_id_1)
             if not is_eligible:
-                correlated_logger.debug(
-                    f"Market {opportunity.market_id_1} not eligible: {eligibility_reason}"
-                )
+                correlated_logger.debug(f"Market {opportunity.market_id_1} not eligible: {eligibility_reason}")
                 CorrelationContext.clear()
                 return
 
@@ -780,9 +770,7 @@ class ArbitrageBot:
             CorrelationContext.clear()
             return
 
-        can_trade, reason = self.portfolio.can_open_position(
-            opportunity.quantity, opportunity.buy_price
-        )
+        can_trade, reason = self.portfolio.can_open_position(opportunity.quantity, opportunity.buy_price)
         if not can_trade:
             correlated_logger.debug(f"Cannot execute {opportunity.id}: {reason}")
             CorrelationContext.clear()
@@ -790,18 +778,10 @@ class ArbitrageBot:
 
         try:
             # Use limited risk executor if active
-            if (
-                self.limited_risk_executor
-                and self.limited_risk_manager
-                and self.limited_risk_manager.enabled
-            ):
-                success, profit = await self.limited_risk_executor.execute_arbitrage(
-                    opportunity
-                )
+            if self.limited_risk_executor and self.limited_risk_manager and self.limited_risk_manager.enabled:
+                success, profit = await self.limited_risk_executor.execute_arbitrage(opportunity)
             elif self._trade_circuit:
-                success, profit = await self._trade_circuit.call(
-                    self.executor.execute_arbitrage, opportunity
-                )
+                success, profit = await self._trade_circuit.call(self.executor.execute_arbitrage, opportunity)
             else:
                 success, profit = await self.executor.execute_arbitrage(opportunity)
 
@@ -825,9 +805,7 @@ class ArbitrageBot:
             market_id = opportunity.buy_market_id or opportunity.market_id_1
 
             if market_id in self.orderbooks:
-                self.paper_simulator.update_orderbook(
-                    market_id, self.orderbooks[market_id]
-                )
+                self.paper_simulator.update_orderbook(market_id, self.orderbooks[market_id])
 
             buy_order = await self.paper_simulator.create_order(
                 market_id=market_id,
@@ -843,9 +821,7 @@ class ArbitrageBot:
                 sell_market_id = opportunity.sell_market_id or opportunity.market_id_2
 
                 if sell_market_id and sell_market_id in self.orderbooks:
-                    self.paper_simulator.update_orderbook(
-                        sell_market_id, self.orderbooks[sell_market_id]
-                    )
+                    self.paper_simulator.update_orderbook(sell_market_id, self.orderbooks[sell_market_id])
 
                 sell_order = await self.paper_simulator.create_order(
                     market_id=sell_market_id or market_id,
@@ -867,9 +843,7 @@ class ArbitrageBot:
 
                 self.executed_count += 1
             else:
-                correlated_logger.info(
-                    f"[PAPER] Order not filled: {opportunity.id} - {buy_order.status}"
-                )
+                correlated_logger.info(f"[PAPER] Order not filled: {opportunity.id} - {buy_order.status}")
 
         except Exception as e:
             correlated_logger.error(f"Paper trade execution error: {e}")
@@ -915,11 +889,20 @@ class ArbitrageBot:
         if self.db:
             correlated_logger.info("Closing database connections...")
 
+        if self.state_recovery:
+            await self.state_recovery.save_state(
+                {
+                    "executed_count": self.executed_count,
+                    "running": False,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+
         correlated_logger.info(f"Bot stopped. Total executed: {self.executed_count}")
 
     def get_health_status(self) -> Dict[str, Any]:
         """Get health status of the bot and its dependencies."""
-        status = {
+        status: Dict[str, Any] = {
             "status": "healthy",
             "running": self.running,
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -1023,26 +1006,47 @@ async def main():
     config = Config()
 
     log_level = config.get("monitoring.log_level", "INFO")
-    logger = setup_logging(level=log_level)
+    setup_logging(level=log_level)
 
     bot = ArbitrageBot(config)
 
-    def signal_handler(sig, frame):
-        logger.info("Received shutdown signal")
-        asyncio.create_task(bot.stop())
-        sys.exit(0)
+    if bot.state_recovery:
+        await bot.state_recovery.load_state()
 
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
+    await bot.start()
 
-    try:
-        await bot.start()
-    except KeyboardInterrupt:
-        await bot.stop()
-    except Exception as e:
-        logger.error(f"Bot error: {e}")
-        await bot.stop()
-        raise
+    if bot.graceful_shutdown:
+        bot.graceful_shutdown.register_signal_handlers()
+        for task in (
+            bot._detection_task,
+            bot._reconciliation_task,
+            bot._market_refresh_task,
+        ):
+            if task is not None:
+                bot.graceful_shutdown.register_task(task)
+
+        try:
+            await bot.graceful_shutdown.wait_for_shutdown()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            await bot.graceful_shutdown.cancel_all_tasks()
+            await bot.stop()
+    else:
+
+        def signal_handler(sig, frame):
+            logger.info("Received shutdown signal")
+            asyncio.create_task(bot.stop())
+            sys.exit(0)
+
+        signal.signal(signal.SIGINT, signal_handler)
+        signal.signal(signal.SIGTERM, signal_handler)
+
+        try:
+            while bot.running:
+                await asyncio.sleep(1)
+        except KeyboardInterrupt:
+            await bot.stop()
 
 
 if __name__ == "__main__":

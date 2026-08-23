@@ -5,16 +5,17 @@ Advanced market state identification with strategy adaptation
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, Any, Union
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import numpy as np
-from collections import defaultdict, deque
 import pandas as pd
+import redis.asyncio as redis
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
-import redis.asyncio as redis
 
 from ..utils.performance_cache import PerformanceCache
 
@@ -84,9 +85,7 @@ class AdaptiveStrategy:
     strategy_id: str
     base_config: Dict[str, Any]
     regime_adjustments: Dict[MarketRegime, Dict[str, Any]]
-    performance_history: Dict[MarketRegime, List[float]] = field(
-        default_factory=lambda: defaultdict(list)
-    )
+    performance_history: Dict[MarketRegime, List[float]] = field(default_factory=lambda: defaultdict(list))
     current_adjustment: Dict[str, Any] = field(default_factory=dict)
     last_updated: datetime = field(default_factory=datetime.now)
 
@@ -102,13 +101,9 @@ class MarketRegimeDetector:
         self.regime_config = config.get("market_regime_detection", {})
 
         # Detection parameters
-        self.detection_type = RegimeDetectorType(
-            self.regime_config.get("detection_type", "hybrid")
-        )
+        self.detection_type = RegimeDetectorType(self.regime_config.get("detection_type", "hybrid"))
         self.lookback_period = self.regime_config.get("lookback_period", 100)  # periods
-        self.min_regime_duration = self.regime_config.get(
-            "min_regime_duration", 30
-        )  # periods
+        self.min_regime_duration = self.regime_config.get("min_regime_duration", 30)  # periods
         self.confidence_threshold = self.regime_config.get("confidence_threshold", 0.7)
 
         # Technical indicators parameters
@@ -119,9 +114,7 @@ class MarketRegimeDetector:
         # Market data
         self.price_history: Dict[str, deque] = defaultdict(lambda: deque(maxlen=500))
         self.volume_history: Dict[str, deque] = defaultdict(lambda: deque(maxlen=500))
-        self.indicators: Dict[str, Dict[str, deque]] = defaultdict(
-            lambda: defaultdict(lambda: deque(maxlen=500))
-        )
+        self.indicators: Dict[str, Dict[str, deque]] = defaultdict(lambda: defaultdict(lambda: deque(maxlen=500)))
 
         # Regime tracking
         self.current_regime: Dict[str, MarketRegime] = {}
@@ -136,9 +129,7 @@ class MarketRegimeDetector:
 
         # Adaptive strategies
         self.adaptive_strategies: Dict[str, AdaptiveStrategy] = {}
-        self.strategy_performance: Dict[str, Dict[MarketRegime, Dict]] = defaultdict(
-            dict
-        )
+        self.strategy_performance: Dict[str, Dict[MarketRegime, Dict]] = defaultdict(dict)
 
         # Performance cache
         self.cache = PerformanceCache(
@@ -147,9 +138,7 @@ class MarketRegimeDetector:
         )
 
         # Supported symbols
-        self.monitored_symbols = self.regime_config.get(
-            "monitored_symbols", ["BTC/USDT", "ETH/USDT"]
-        )
+        self.monitored_symbols = self.regime_config.get("monitored_symbols", ["BTC/USDT", "ETH/USDT"])
 
         logger.info("Market Regime Detector initialized")
 
@@ -182,10 +171,7 @@ class MarketRegimeDetector:
         """Detect current market regime for a symbol"""
         try:
             # Get historical data
-            if (
-                symbol not in self.price_history
-                or len(self.price_history[symbol]) < self.lookback_period
-            ):
+            if symbol not in self.price_history or len(self.price_history[symbol]) < self.lookback_period:
                 return None
 
             prices = list(self.price_history[symbol])[-self.lookback_period :]
@@ -199,19 +185,13 @@ class MarketRegimeDetector:
 
             # Detect regime based on type
             if self.detection_type == RegimeDetectorType.TECHNICAL:
-                regime_signal = await self._detect_technical_regime(
-                    symbol, prices, volumes
-                )
+                regime_signal = await self._detect_technical_regime(symbol, prices, volumes)
             elif self.detection_type == RegimeDetectorType.STATISTICAL:
-                regime_signal = await self._detect_statistical_regime(
-                    symbol, prices, volumes
-                )
+                regime_signal = await self._detect_statistical_regime(symbol, prices, volumes)
             elif self.detection_type == RegimeDetectorType.MACHINE_LEARNING:
                 regime_signal = await self._detect_ml_regime(symbol, prices, volumes)
             else:  # HYBRID
-                regime_signal = await self._detect_hybrid_regime(
-                    symbol, prices, volumes
-                )
+                regime_signal = await self._detect_hybrid_regime(symbol, prices, volumes)
 
             # Validate regime signal
             if regime_signal and regime_signal.confidence >= self.confidence_threshold:
@@ -274,11 +254,7 @@ class MarketRegimeDetector:
                 current_price = prices[-1]
 
                 # Uptrend conditions
-                if (
-                    current_price > sma_20 > sma_50 > sma_200
-                    and ema_12 > ema_26
-                    and macd > macd_signal
-                ):
+                if current_price > sma_20 > sma_50 > sma_200 and ema_12 > ema_26 and macd > macd_signal:
                     if current_price > sma_200 * 1.2:  # Strong uptrend
                         regime_scores[MarketRegime.TRENDING_UP] = 0.8
                         regime_scores[MarketRegime.BULL_MARKET] = 0.9
@@ -286,11 +262,7 @@ class MarketRegimeDetector:
                         regime_scores[MarketRegime.TRENDING_UP] = 0.7
 
                 # Downtrend conditions
-                elif (
-                    current_price < sma_20 < sma_50 < sma_200
-                    and ema_12 < ema_26
-                    and macd < macd_signal
-                ):
+                elif current_price < sma_20 < sma_50 < sma_200 and ema_12 < ema_26 and macd < macd_signal:
                     if current_price < sma_200 * 0.8:  # Strong downtrend
                         regime_scores[MarketRegime.TRENDING_DOWN] = 0.8
                         regime_scores[MarketRegime.BEAR_MARKET] = 0.9
@@ -312,15 +284,11 @@ class MarketRegimeDetector:
             if rsi_14:
                 if rsi_14 > 70:  # Overbought
                     if MarketRegime.TRENDING_UP in regime_scores:
-                        regime_scores[MarketRegime.TRENDING_UP] *= (
-                            0.8  # Reduce confidence
-                        )
+                        regime_scores[MarketRegime.TRENDING_UP] *= 0.8  # Reduce confidence
                     regime_scores[MarketRegime.TRANSITIONING] = 0.6
                 elif rsi_14 < 30:  # Oversold
                     if MarketRegime.TRENDING_DOWN in regime_scores:
-                        regime_scores[MarketRegime.TRENDING_DOWN] *= (
-                            0.8  # Reduce confidence
-                        )
+                        regime_scores[MarketRegime.TRENDING_DOWN] *= 0.8  # Reduce confidence
                     regime_scores[MarketRegime.TRANSITIONING] = 0.6
 
             # Volume confirmation
@@ -372,17 +340,11 @@ class MarketRegimeDetector:
 
             # Trend analysis using linear regression
             x = np.arange(len(prices))
-            slope, intercept, r_value, p_value, std_err = np.polyfit(
-                x, prices, 1, full=True
-            )
+            slope, intercept, r_value, p_value, std_err = np.polyfit(x, prices, 1, full=True)
 
             # Momentum and acceleration
-            momentum_20 = (
-                (prices[-1] - prices[-20]) / prices[-20] if len(prices) > 20 else 0
-            )
-            momentum_50 = (
-                (prices[-1] - prices[-50]) / prices[-50] if len(prices) > 50 else 0
-            )
+            momentum_20 = (prices[-1] - prices[-20]) / prices[-20] if len(prices) > 20 else 0
+            momentum_50 = (prices[-1] - prices[-50]) / prices[-50] if len(prices) > 50 else 0
 
             # Distribution analysis
             skewness = self._calculate_skewness(returns)
@@ -393,42 +355,26 @@ class MarketRegimeDetector:
             # Trending regimes based on slope and R²
             if abs(r_value) > 0.7:  # Strong trend
                 if slope > 0:
-                    trend_strength = min(
-                        1.0, slope / prices[-1] * 1000
-                    )  # Normalize slope
-                    regime_scores[MarketRegime.TRENDING_UP] = (
-                        abs(r_value) * trend_strength
-                    )
+                    trend_strength = min(1.0, slope / prices[-1] * 1000)  # Normalize slope
+                    regime_scores[MarketRegime.TRENDING_UP] = abs(r_value) * trend_strength
                 else:
                     trend_strength = min(1.0, abs(slope) / prices[-1] * 1000)
-                    regime_scores[MarketRegime.TRENDING_DOWN] = (
-                        abs(r_value) * trend_strength
-                    )
+                    regime_scores[MarketRegime.TRENDING_DOWN] = abs(r_value) * trend_strength
 
             # Volatility regimes
-            volatility_percentile = np.percentile(returns, 95) - np.percentile(
-                returns, 5
-            )
+            volatility_percentile = np.percentile(returns, 95) - np.percentile(returns, 5)
 
             if volatility > volatility_percentile * 1.5:
-                regime_scores[MarketRegime.VOLATILE] = min(
-                    1.0, volatility / volatility_percentile - 0.5
-                )
+                regime_scores[MarketRegime.VOLATILE] = min(1.0, volatility / volatility_percentile - 0.5)
             elif volatility < volatility_percentile * 0.5:
-                regime_scores[MarketRegime.LOW_VOLATILITY] = min(
-                    1.0, 1.0 - volatility / volatility_percentile
-                )
+                regime_scores[MarketRegime.LOW_VOLATILITY] = min(1.0, 1.0 - volatility / volatility_percentile)
 
             # Momentum regimes
             if abs(momentum_20) > 0.05:  # 5% momentum
                 if momentum_20 > 0:
-                    regime_scores[MarketRegime.TRENDING_UP] = (
-                        regime_scores.get(MarketRegime.TRENDING_UP, 0) + 0.3
-                    )
+                    regime_scores[MarketRegime.TRENDING_UP] = regime_scores.get(MarketRegime.TRENDING_UP, 0) + 0.3
                 else:
-                    regime_scores[MarketRegime.TRENDING_DOWN] = (
-                        regime_scores.get(MarketRegime.TRENDING_DOWN, 0) + 0.3
-                    )
+                    regime_scores[MarketRegime.TRENDING_DOWN] = regime_scores.get(MarketRegime.TRENDING_DOWN, 0) + 0.3
 
             # Sideways regime
             if abs(r_value) < 0.3 and volatility < volatility_percentile:
@@ -458,9 +404,7 @@ class MarketRegimeDetector:
             logger.error(f"Statistical regime detection failed for {symbol}: {e}")
             return None
 
-    async def _detect_ml_regime(
-        self, symbol: str, prices: List[float], volumes: List[float]
-    ) -> Optional[RegimeSignal]:
+    async def _detect_ml_regime(self, symbol: str, prices: List[float], volumes: List[float]) -> Optional[RegimeSignal]:
         """Detect regime using machine learning"""
         try:
             if not self.ml_model or len(prices) < self.lookback_period:
@@ -490,9 +434,7 @@ class MarketRegimeDetector:
 
             # Get feature importance
             feature_names = await self._get_feature_names()
-            feature_importance = dict(
-                zip(feature_names, self.ml_model.feature_importances_)
-            )
+            feature_importance = dict(zip(feature_names, self.ml_model.feature_importances_))
 
             return RegimeSignal(
                 regime=predicted_regime,
@@ -511,12 +453,8 @@ class MarketRegimeDetector:
         """Detect regime using hybrid approach"""
         try:
             # Get predictions from all methods
-            technical_signal = await self._detect_technical_regime(
-                symbol, prices, volumes
-            )
-            statistical_signal = await self._detect_statistical_regime(
-                symbol, prices, volumes
-            )
+            technical_signal = await self._detect_technical_regime(symbol, prices, volumes)
+            statistical_signal = await self._detect_statistical_regime(symbol, prices, volumes)
 
             ml_signal = None
             if self.ml_model:
@@ -540,28 +478,17 @@ class MarketRegimeDetector:
                     total_confidence += signal.confidence * weight
 
             if not regime_votes:
-                return RegimeSignal(
-                    regime=MarketRegime.UNCERTAIN, confidence=0.5, strength=0.5
-                )
+                return RegimeSignal(regime=MarketRegime.UNCERTAIN, confidence=0.5, strength=0.5)
 
             # Select best regime
             best_regime = max(regime_votes.keys(), key=lambda k: regime_votes[k])
-            confidence = (
-                regime_votes[best_regime] / total_confidence
-                if total_confidence > 0
-                else 0.5
-            )
+            confidence = regime_votes[best_regime] / total_confidence if total_confidence > 0 else 0.5
 
             # Combine indicators
             combined_indicators = {}
             for signal in signals:
                 if signal:
-                    combined_indicators.update(
-                        {
-                            f"{k}_{signal.regime.value}": v
-                            for k, v in signal.indicators.items()
-                        }
-                    )
+                    combined_indicators.update({f"{k}_{signal.regime.value}": v for k, v in signal.indicators.items()})
 
             return RegimeSignal(
                 regime=best_regime,
@@ -591,9 +518,7 @@ class MarketRegimeDetector:
             self.volume_history[symbol].append((timestamp, volume))
 
             # Keep only prices for indicator calculation
-            if len(self.price_history[symbol]) > 0 and isinstance(
-                self.price_history[symbol][0], tuple
-            ):
+            if len(self.price_history[symbol]) > 0 and isinstance(self.price_history[symbol][0], tuple):
                 # Convert to price-only deque
                 price_only_deque = deque(maxlen=500)
                 for ts, p in self.price_history[symbol]:
@@ -607,9 +532,7 @@ class MarketRegimeDetector:
         except Exception as e:
             logger.error(f"Market data update failed for {symbol}: {e}")
 
-    async def get_adapted_strategy(
-        self, strategy_id: str, symbol: str
-    ) -> Optional[Dict[str, Any]]:
+    async def get_adapted_strategy(self, strategy_id: str, symbol: str) -> Optional[Dict[str, Any]]:
         """Get strategy configuration adapted for current market regime"""
         try:
             if strategy_id not in self.adaptive_strategies:
@@ -654,9 +577,7 @@ class MarketRegimeDetector:
             logger.error(f"Strategy adaptation failed for {strategy_id}: {e}")
             return None
 
-    async def _calculate_technical_indicators(
-        self, symbol: str, prices: List[float], volumes: List[float]
-    ) -> None:
+    async def _calculate_technical_indicators(self, symbol: str, prices: List[float], volumes: List[float]) -> None:
         """Calculate technical indicators for regime detection"""
         try:
             indicators = self.indicators[symbol]
@@ -672,9 +593,9 @@ class MarketRegimeDetector:
                         indicators[f"ema_{period}"].append(sma)
                     else:
                         multiplier = 2 / (period + 1)
-                        ema = (
-                            prices[-1] - indicators[f"ema_{period}"][-1]
-                        ) * multiplier + indicators[f"ema_{period}"][-1]
+                        ema = (prices[-1] - indicators[f"ema_{period}"][-1]) * multiplier + indicators[f"ema_{period}"][
+                            -1
+                        ]
                         indicators[f"ema_{period}"].append(ema)
 
             # MACD
@@ -689,9 +610,7 @@ class MarketRegimeDetector:
                     indicators["macd_signal"].append(macd)
                 else:
                     multiplier = 2 / (9 + 1)
-                    signal = (
-                        macd - indicators["macd_signal"][-1]
-                    ) * multiplier + indicators["macd_signal"][-1]
+                    signal = (macd - indicators["macd_signal"][-1]) * multiplier + indicators["macd_signal"][-1]
                     indicators["macd_signal"].append(signal)
 
             # RSI
@@ -788,16 +707,12 @@ class MarketRegimeDetector:
             return 0.0
 
         n = len(data)
-        kurtosis = (n * (n + 1) / ((n - 1) * (n - 2) * (n - 3))) * np.sum(
-            ((data - mean) / std) ** 4
-        )
+        kurtosis = (n * (n + 1) / ((n - 1) * (n - 2) * (n - 3))) * np.sum(((data - mean) / std) ** 4)
         kurtosis -= (3 * (n - 1) ** 2) / ((n - 2) * (n - 3))
 
         return kurtosis
 
-    def _get_latest_indicator(
-        self, indicators: Dict[str, deque], name: str
-    ) -> Optional[float]:
+    def _get_latest_indicator(self, indicators: Dict[str, deque], name: str) -> Optional[float]:
         """Get latest value of an indicator"""
         if name in indicators and indicators[name]:
             return indicators[name][-1]
@@ -834,9 +749,7 @@ class MarketRegimeDetector:
             # Volatility features
             short_vol = np.std(returns[-10:])
             long_vol = np.std(returns[-30:])
-            features.extend(
-                [short_vol, long_vol, short_vol / long_vol if long_vol > 0 else 1]
-            )
+            features.extend([short_vol, long_vol, short_vol / long_vol if long_vol > 0 else 1])
 
             # Volume features
             if volumes and len(volumes) >= 50:
@@ -901,9 +814,7 @@ class MarketRegimeDetector:
             y = np.random.randint(0, 5, n_samples)
 
             # Train model
-            self.ml_model = RandomForestClassifier(
-                n_estimators=100, random_state=42, max_depth=10
-            )
+            self.ml_model = RandomForestClassifier(n_estimators=100, random_state=42, max_depth=10)
 
             self.scaler = StandardScaler()
             X_scaled = self.scaler.fit_transform(X)
@@ -968,16 +879,12 @@ class MarketRegimeDetector:
 
                 self.adaptive_strategies[strategy_id] = strategy
 
-            logger.info(
-                f"Initialized {len(self.adaptive_strategies)} adaptive strategies"
-            )
+            logger.info(f"Initialized {len(self.adaptive_strategies)} adaptive strategies")
 
         except Exception as e:
             logger.error(f"Adaptive strategies initialization failed: {e}")
 
-    async def _update_regime_history(
-        self, symbol: str, regime_signal: RegimeSignal
-    ) -> None:
+    async def _update_regime_history(self, symbol: str, regime_signal: RegimeSignal) -> None:
         """Update regime history and detect transitions"""
         try:
             # Add to history
@@ -1019,9 +926,7 @@ class MarketRegimeDetector:
                     if regime_signal:
                         # Update adaptive strategies
                         for strategy_id in self.adaptive_strategies:
-                            adapted_config = await self.get_adapted_strategy(
-                                strategy_id, symbol
-                            )
+                            adapted_config = await self.get_adapted_strategy(strategy_id, symbol)
 
                             # Cache adapted configuration
                             await self.cache.set(
@@ -1074,14 +979,10 @@ class MarketRegimeDetector:
                 "current_regime": current_regime.value,
                 "current_confidence": current_confidence,
                 "regime_statistics": {
-                    "regime_counts": {
-                        regime.value: count for regime, count in regime_counts.items()
-                    },
+                    "regime_counts": {regime.value: count for regime, count in regime_counts.items()},
                     "most_common_regime": most_common.value,
                     "transition_count": transition_count,
-                    "current_duration_minutes": current_duration.total_seconds() / 60
-                    if current_duration
-                    else None,
+                    "current_duration_minutes": current_duration.total_seconds() / 60 if current_duration else None,
                 },
                 "adapted_strategies": adapted_strategies,
                 "last_updated": datetime.now().isoformat(),
@@ -1109,9 +1010,7 @@ def assess_regime_stability(regime_history: List[RegimeSignal]) -> float:
     current_regime = recent_signals[-1].regime
 
     # Calculate how many times current regime has appeared
-    same_regime_count = sum(
-        1 for signal in recent_signals if signal.regime == current_regime
-    )
+    same_regime_count = sum(1 for signal in recent_signals if signal.regime == current_regime)
     stability = same_regime_count / len(recent_signals)
 
     return stability

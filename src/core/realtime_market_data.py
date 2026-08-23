@@ -1,15 +1,15 @@
 import asyncio
+import json
 import os
-from typing import Dict, Set, Optional, Callable, Any
 from dataclasses import dataclass, field
 from datetime import datetime
-import json
+from typing import Any, Callable, Dict, Optional, Set
 
-from src.clients.websocket_client import KalshiWebSocketClient, WebSocketMessage
 from src.clients.kalshi_client import KalshiClient
+from src.clients.websocket_client import KalshiWebSocketClient, WebSocketMessage
 from src.core.orderbook import OrderBook
-from src.utils.logging_utils import get_logger
 from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("realtime_market_data")
 
@@ -210,9 +210,7 @@ class RealTimeMarketDataManager:
             orderbook.update_from_ws_message(data)
 
             # Create market update and notify callbacks
-            update = MarketUpdate(
-                market_id=market_id, timestamp=message.timestamp, orderbook_updates=data
-            )
+            update = MarketUpdate(market_id=market_id, timestamp=message.timestamp, orderbook_updates=data)
 
             for callback in self.update_callbacks:
                 try:
@@ -234,9 +232,7 @@ class RealTimeMarketDataManager:
             if not market_id:
                 return
 
-            update = MarketUpdate(
-                market_id=market_id, timestamp=message.timestamp, trade_updates=data
-            )
+            update = MarketUpdate(market_id=market_id, timestamp=message.timestamp, trade_updates=data)
 
             for callback in self.update_callbacks:
                 try:
@@ -258,9 +254,7 @@ class RealTimeMarketDataManager:
             if not market_id:
                 return
 
-            update = MarketUpdate(
-                market_id=market_id, timestamp=message.timestamp, ticker_updates=data
-            )
+            update = MarketUpdate(market_id=market_id, timestamp=message.timestamp, ticker_updates=data)
 
             for callback in self.update_callbacks:
                 try:
@@ -300,6 +294,3 @@ class RealTimeMarketDataManager:
             logger.debug(f"Fetched initial orderbook for {market_id} via REST API")
         except Exception as e:
             logger.error(f"Failed to fetch initial orderbook for {market_id}: {e}")
-
-
-import os

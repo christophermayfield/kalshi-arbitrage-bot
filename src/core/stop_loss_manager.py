@@ -5,12 +5,13 @@ Advanced position management with dynamic adjustments
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, Any, Set
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Set, Tuple
+
 import numpy as np
-from collections import defaultdict, deque
 import redis.asyncio as redis
 
 from ..utils.performance_cache import PerformanceCache
@@ -153,14 +154,10 @@ class AutomatedStopManager:
 
         # Configuration for execution
         self.execution_delay: float = config.get("execution_delay", 0.1)  # 100ms delay
-        self.max_slippage: float = config.get(
-            "max_slippage", 0.001
-        )  # 0.1% max slippage
+        self.max_slippage: float = config.get("max_slippage", 0.001)  # 0.1% max slippage
 
         # Performance cache
-        self.cache = PerformanceCache(
-            redis_url=config.get("redis_url", "redis://localhost:6379"), default_ttl=30
-        )
+        self.cache = PerformanceCache(redis_url=config.get("redis_url", "redis://localhost:6379"), default_ttl=30)
 
         # Technical indicators cache
         self.atr_cache: Dict[str, deque] = defaultdict(lambda: deque(maxlen=50))
@@ -279,9 +276,7 @@ class AutomatedStopManager:
             logger.error(f"Position opening failed for {symbol}: {e}")
             raise
 
-    async def update_price(
-        self, symbol: str, price: float, timestamp: Optional[datetime] = None
-    ) -> None:
+    async def update_price(self, symbol: str, price: float, timestamp: Optional[datetime] = None) -> None:
         """Update price for all positions with the given symbol"""
         try:
             if timestamp is None:
@@ -301,13 +296,9 @@ class AutomatedStopManager:
 
                     # Calculate unrealized P&L
                     if position.position_size > 0:  # Long position
-                        position.unrealized_pnl = (
-                            price - position.entry_price
-                        ) * position.position_size
+                        position.unrealized_pnl = (price - position.entry_price) * position.position_size
                     else:  # Short position
-                        position.unrealized_pnl = (position.entry_price - price) * abs(
-                            position.position_size
-                        )
+                        position.unrealized_pnl = (position.entry_price - price) * abs(position.position_size)
 
                     # Update technical indicators
                     await self._update_technical_indicators(symbol, price)
@@ -335,9 +326,7 @@ class AutomatedStopManager:
         except Exception as e:
             logger.error(f"Price update failed for {symbol}: {e}")
 
-    async def close_position(
-        self, position_id: str, close_price: float, reason: str = "manual"
-    ) -> Tuple[float, bool]:
+    async def close_position(self, position_id: str, close_price: float, reason: str = "manual") -> Tuple[float, bool]:
         """
         Close a position and calculate realized P&L
 
@@ -352,13 +341,9 @@ class AutomatedStopManager:
 
             # Calculate realized P&L
             if position.position_size > 0:  # Long position
-                realized_pnl = (
-                    close_price - position.entry_price
-                ) * position.position_size
+                realized_pnl = (close_price - position.entry_price) * position.position_size
             else:  # Short position
-                realized_pnl = (position.entry_price - close_price) * abs(
-                    position.position_size
-                )
+                realized_pnl = (position.entry_price - close_price) * abs(position.position_size)
 
             # Update position
             position.realized_pnl = realized_pnl
@@ -392,9 +377,7 @@ class AutomatedStopManager:
             # Remove from active positions
             del self.positions[position_id]
 
-            logger.info(
-                f"Position closed: {position_id} - P&L: ${realized_pnl:.2f} ({reason})"
-            )
+            logger.info(f"Position closed: {position_id} - P&L: ${realized_pnl:.2f} ({reason})")
 
             return realized_pnl, True
 
@@ -447,22 +430,16 @@ class AutomatedStopManager:
                 # Calculate volatility-based stop
                 prices = list(self.positions.values())
                 if prices:
-                    current_prices = [
-                        p.current_price for p in prices if p.symbol == symbol
-                    ]
+                    current_prices = [p.current_price for p in prices if p.symbol == symbol]
                     if len(current_prices) >= 20:
                         returns = np.diff(np.log(current_prices[-20:]))
                         volatility = np.std(returns) * np.sqrt(252)
 
                         # Adjust stop based on volatility
                         if position_size > 0:  # Long
-                            return entry_price * (
-                                1 - max(config.fixed_percentage, volatility * 2)
-                            )
+                            return entry_price * (1 - max(config.fixed_percentage, volatility * 2))
                         else:  # Short
-                            return entry_price * (
-                                1 + max(config.fixed_percentage, volatility * 2)
-                            )
+                            return entry_price * (1 + max(config.fixed_percentage, volatility * 2))
 
             # Fallback to fixed percentage
             if position_size > 0:  # Long
@@ -495,23 +472,17 @@ class AutomatedStopManager:
                 return levels
 
             # Risk/reward based levels
-            stop_loss_price = await self._calculate_stop_loss(
-                symbol, entry_price, position_size, "stop_loss"
-            )
+            stop_loss_price = await self._calculate_stop_loss(symbol, entry_price, position_size, "stop_loss")
             if stop_loss_price:
                 if position_size > 0:  # Long
                     risk = entry_price - stop_loss_price
                     for level in config.partial_levels:
-                        profit_price = entry_price + (
-                            risk * config.risk_reward_ratio * level
-                        )
+                        profit_price = entry_price + (risk * config.risk_reward_ratio * level)
                         levels.append(profit_price)
                 else:  # Short
                     risk = stop_loss_price - entry_price
                     for level in config.partial_levels:
-                        profit_price = entry_price - (
-                            risk * config.risk_reward_ratio * level
-                        )
+                        profit_price = entry_price - (risk * config.risk_reward_ratio * level)
                         levels.append(profit_price)
 
             # Fallback to fixed percentage
@@ -570,9 +541,7 @@ class AutomatedStopManager:
             logger.error(f"ATR calculation failed for {symbol}: {e}")
             return None
 
-    async def _calculate_bollinger_bands(
-        self, symbol: str
-    ) -> Tuple[Optional[float], Optional[float]]:
+    async def _calculate_bollinger_bands(self, symbol: str) -> Tuple[Optional[float], Optional[float]]:
         """Calculate Bollinger Bands"""
         try:
             prices = list(self.sma_cache[symbol])
@@ -594,15 +563,10 @@ class AutomatedStopManager:
             logger.error(f"Bollinger Bands calculation failed for {symbol}: {e}")
             return None, None
 
-    async def _update_stop_loss(
-        self, position: PositionTracker, current_price: float
-    ) -> None:
+    async def _update_stop_loss(self, position: PositionTracker, current_price: float) -> None:
         """Update stop loss order based on market conditions"""
         try:
-            if (
-                not position.stop_loss_order
-                or position.stop_loss_order.status != OrderStatus.ACTIVE
-            ):
+            if not position.stop_loss_order or position.stop_loss_order.status != OrderStatus.ACTIVE:
                 return
 
             config = position.stop_loss_config
@@ -611,8 +575,7 @@ class AutomatedStopManager:
             if (
                 config.trailing_percentage > 0
                 and position.position_size > 0
-                and current_price
-                > position.entry_price * (1 + config.trailing_activation)
+                and current_price > position.entry_price * (1 + config.trailing_activation)
             ):
                 # Calculate new trailing stop
                 new_stop = current_price * (1 - config.trailing_percentage)
@@ -633,9 +596,7 @@ class AutomatedStopManager:
                     if current_vol > config.volatility_threshold:
                         # Tighten stop in high volatility
                         adjustment_factor = 0.5
-                        new_stop = position.entry_price * (
-                            1 - config.fixed_percentage * adjustment_factor
-                        )
+                        new_stop = position.entry_price * (1 - config.fixed_percentage * adjustment_factor)
 
                         if position.position_size > 0:  # Long
                             if new_stop > position.stop_loss_order.trigger_price:
@@ -647,9 +608,7 @@ class AutomatedStopManager:
         except Exception as e:
             logger.error(f"Stop loss update failed for {position.symbol}: {e}")
 
-    async def _update_take_profit(
-        self, position: PositionTracker, current_price: float
-    ) -> None:
+    async def _update_take_profit(self, position: PositionTracker, current_price: float) -> None:
         """Update take profit orders"""
         try:
             if not position.take_profit_orders:
@@ -659,24 +618,13 @@ class AutomatedStopManager:
 
             # Time-based exit check
             if config.max_holding_time:
-                holding_time = (
-                    datetime.now() - position.entry_time
-                ).total_seconds() / 60  # minutes
-                if (
-                    holding_time > config.max_holding_time
-                    and position.unrealized_pnl > 0
-                ):
+                holding_time = (datetime.now() - position.entry_time).total_seconds() / 60  # minutes
+                if holding_time > config.max_holding_time and position.unrealized_pnl > 0:
                     # Exit with minimum profit
-                    profit_pct = position.unrealized_pnl / abs(
-                        position.position_size * position.entry_price
-                    )
+                    profit_pct = position.unrealized_pnl / abs(position.position_size * position.entry_price)
                     if profit_pct > config.time_exit_profit:
                         await self.close_position(
-                            next(
-                                pid
-                                for pid, p in self.positions.items()
-                                if p == position
-                            ),
+                            next(pid for pid, p in self.positions.items() if p == position),
                             current_price,
                             "time_exit",
                         )
@@ -684,9 +632,7 @@ class AutomatedStopManager:
 
             # Trailing profit logic
             if config.trailing_profit and position.unrealized_pnl > 0:
-                profit_pct = position.unrealized_pnl / abs(
-                    position.position_size * position.entry_price
-                )
+                profit_pct = position.unrealized_pnl / abs(position.position_size * position.entry_price)
 
                 if profit_pct > config.trailing_activation:
                     # Move take profit to trail
@@ -708,20 +654,13 @@ class AutomatedStopManager:
         except Exception as e:
             logger.error(f"Take profit update failed for {position.symbol}: {e}")
 
-    async def _check_order_triggers(
-        self, position: PositionTracker, current_price: float
-    ) -> None:
+    async def _check_order_triggers(self, position: PositionTracker, current_price: float) -> None:
         """Check if any orders should be triggered"""
         try:
-            position_id = next(
-                pid for pid, p in self.positions.items() if p == position
-            )
+            position_id = next(pid for pid, p in self.positions.items() if p == position)
 
             # Check stop loss
-            if (
-                position.stop_loss_order
-                and position.stop_loss_order.status == OrderStatus.ACTIVE
-            ):
+            if position.stop_loss_order and position.stop_loss_order.status == OrderStatus.ACTIVE:
                 sl_order = position.stop_loss_order
                 should_trigger = False
 
@@ -746,22 +685,16 @@ class AutomatedStopManager:
 
                     if should_trigger:
                         # Partial close
-                        await self._trigger_order(
-                            tp_order, current_price, "take_profit"
-                        )
+                        await self._trigger_order(tp_order, current_price, "take_profit")
 
             # Check if position should be fully closed
             if position.position_size == 0:
-                await self.close_position(
-                    position_id, current_price, "orders_completed"
-                )
+                await self.close_position(position_id, current_price, "orders_completed")
 
         except Exception as e:
             logger.error(f"Order trigger check failed for {position.symbol}: {e}")
 
-    async def _trigger_order(
-        self, order: StopOrder, trigger_price: float, reason: str
-    ) -> None:
+    async def _trigger_order(self, order: StopOrder, trigger_price: float, reason: str) -> None:
         """Trigger a stop loss or take profit order"""
         try:
             order.status = OrderStatus.TRIGGERED
@@ -772,9 +705,7 @@ class AutomatedStopManager:
             position = self.positions.get(position_id)
 
             if not position:
-                logger.error(
-                    f"Position {position_id} not found for order {order.order_id}"
-                )
+                logger.error(f"Position {position_id} not found for order {order.order_id}")
                 return
 
             # Execute partial or full close
@@ -786,21 +717,15 @@ class AutomatedStopManager:
                 # Partial close
                 partial_pnl = 0.0
                 if position.position_size > 0:  # Long
-                    partial_pnl = (
-                        trigger_price - position.entry_price
-                    ) * order.position_size
+                    partial_pnl = (trigger_price - position.entry_price) * order.position_size
                 else:  # Short
-                    partial_pnl = (
-                        position.entry_price - trigger_price
-                    ) * order.position_size
+                    partial_pnl = (position.entry_price - trigger_price) * order.position_size
 
                 # Update position size
                 position.position_size -= order.position_size
                 position.realized_pnl += partial_pnl
 
-                logger.info(
-                    f"Take profit triggered: {order.order_id} - P&L: ${partial_pnl:.2f}"
-                )
+                logger.info(f"Take profit triggered: {order.order_id} - P&L: ${partial_pnl:.2f}")
 
             # Record execution
             execution = {
@@ -868,20 +793,12 @@ class AutomatedStopManager:
                     "unrealized_pnl": position.unrealized_pnl,
                     "realized_pnl": position.realized_pnl,
                     "entry_time": position.entry_time.isoformat(),
-                    "holding_time_minutes": (
-                        datetime.now() - position.entry_time
-                    ).total_seconds()
-                    / 60,
+                    "holding_time_minutes": (datetime.now() - position.entry_time).total_seconds() / 60,
                     "stop_loss": {
                         "active": position.stop_loss_order is not None,
-                        "trigger_price": position.stop_loss_order.trigger_price
-                        if position.stop_loss_order
-                        else None,
+                        "trigger_price": position.stop_loss_order.trigger_price if position.stop_loss_order else None,
                         "distance_pct": (
-                            (
-                                position.stop_loss_order.trigger_price
-                                - position.current_price
-                            )
+                            (position.stop_loss_order.trigger_price - position.current_price)
                             / position.current_price
                             * 100
                         )
@@ -903,15 +820,9 @@ class AutomatedStopManager:
 
             return {
                 "total_positions": len(self.positions),
-                "active_positions": len(
-                    [p for p in self.positions.values() if p.position_size != 0]
-                ),
-                "total_unrealized_pnl": sum(
-                    p.unrealized_pnl for p in self.positions.values()
-                ),
-                "total_realized_pnl": sum(
-                    p.realized_pnl for p in self.positions.values()
-                ),
+                "active_positions": len([p for p in self.positions.values() if p.position_size != 0]),
+                "total_unrealized_pnl": sum(p.unrealized_pnl for p in self.positions.values()),
+                "total_realized_pnl": sum(p.realized_pnl for p in self.positions.values()),
                 "positions": positions_data,
                 "active_orders_count": len(self.active_orders),
             }
@@ -950,9 +861,7 @@ async def create_stop_manager(config: Dict[str, Any]) -> AutomatedStopManager:
     return manager
 
 
-def calculate_risk_reward_ratio(
-    entry_price: float, stop_loss: float, take_profit: float
-) -> float:
+def calculate_risk_reward_ratio(entry_price: float, stop_loss: float, take_profit: float) -> float:
     """Calculate risk/reward ratio"""
     risk = abs(entry_price - stop_loss)
     reward = abs(take_profit - entry_price)

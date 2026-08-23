@@ -1,18 +1,20 @@
 """Comprehensive audit logging and compliance system for arbitrage bot."""
 
-from typing import Dict, List, Optional, Any, Union
-from datetime import datetime, timedelta, timezone
-from dataclasses import dataclass, asdict
-from enum import Enum
-import json
+import asyncio
 import hashlib
+import json
+import logging
 import sqlite3
 import threading
-import logging
-from pathlib import Path
+import traceback
 from contextlib import contextmanager
-import asyncio
-from queue import Queue, Empty
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
+from enum import Enum
+from pathlib import Path
+from queue import Empty, Queue
+from typing import Any, Dict, List, Optional, Union
+
 import pandas as pd
 
 from src.utils.config import Config
@@ -98,9 +100,7 @@ class AuditLogger:
     def __init__(self, db_path: str = "audit_logs.db", config: Optional[Config] = None):
         self.db_path = db_path
         self.config = config or Config()
-        self.compliance_level = ComplianceLevel(
-            self.config.get("compliance.level", "standard")
-        )
+        self.compliance_level = ComplianceLevel(self.config.get("compliance.level", "standard"))
 
         # Event queue for async processing
         self.event_queue = Queue()
@@ -115,9 +115,7 @@ class AuditLogger:
 
         # Start background processing
         self._stop_event = threading.Event()
-        self._processor_thread = threading.Thread(
-            target=self._process_events, daemon=True
-        )
+        self._processor_thread = threading.Thread(target=self._process_events, daemon=True)
         self._processor_thread.start()
 
         logger.info("Audit logger initialized")
@@ -182,21 +180,11 @@ class AuditLogger:
             """)
 
             # Create indexes
-            cursor.execute(
-                "CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_events(timestamp)"
-            )
-            cursor.execute(
-                "CREATE INDEX IF NOT EXISTS idx_audit_event_type ON audit_events(event_type)"
-            )
-            cursor.execute(
-                "CREATE INDEX IF NOT EXISTS idx_audit_user_id ON audit_events(user_id)"
-            )
-            cursor.execute(
-                "CREATE INDEX IF NOT EXISTS idx_audit_severity ON audit_events(severity)"
-            )
-            cursor.execute(
-                "CREATE INDEX IF NOT EXISTS idx_compliance_timestamp ON compliance_violations(timestamp)"
-            )
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_events(timestamp)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_event_type ON audit_events(event_type)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_user_id ON audit_events(user_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_severity ON audit_events(severity)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_compliance_timestamp ON compliance_violations(timestamp)")
 
             conn.commit()
 
@@ -341,10 +329,7 @@ class AuditLogger:
         # Severity condition
         if "min_severity" in conditions:
             severity_levels = {"low": 1, "medium": 2, "high": 3, "critical": 4}
-            if (
-                severity_levels.get(event.severity, 0)
-                < severity_levels[conditions["min_severity"]]
-            ):
+            if severity_levels.get(event.severity, 0) < severity_levels[conditions["min_severity"]]:
                 return False
 
         # Risk score condition
@@ -360,9 +345,7 @@ class AuditLogger:
 
         return True
 
-    def _evaluate_custom_condition(
-        self, event: AuditEvent, condition: Dict[str, Any]
-    ) -> bool:
+    def _evaluate_custom_condition(self, event: AuditEvent, condition: Dict[str, Any]) -> bool:
         """Evaluate custom condition logic."""
         field = condition.get("field")
         operator = condition.get("operator")
@@ -404,9 +387,7 @@ class AuditLogger:
 
         return current
 
-    async def _handle_compliance_violation(
-        self, event: AuditEvent, rule: ComplianceRule
-    ):
+    async def _handle_compliance_violation(self, event: AuditEvent, rule: ComplianceRule):
         """Handle compliance rule violation."""
         try:
             violation_id = self._generate_event_id()
@@ -494,9 +475,7 @@ class AuditLogger:
         except Exception as e:
             logger.error(f"Failed to execute compliance action {action}: {e}")
 
-    async def _send_compliance_alert(
-        self, violation: Dict[str, Any], event: AuditEvent, rule: ComplianceRule
-    ):
+    async def _send_compliance_alert(self, violation: Dict[str, Any], event: AuditEvent, rule: ComplianceRule):
         """Send compliance alert."""
         alert_data = {
             "type": "compliance_violation",
@@ -514,9 +493,7 @@ class AuditLogger:
 
     async def _block_operation(self, event: AuditEvent):
         """Block operation that caused violation."""
-        logger.warning(
-            f"Blocking operation due to compliance violation: {event.event_id}"
-        )
+        logger.warning(f"Blocking operation due to compliance violation: {event.event_id}")
         # TODO: Implement operation blocking logic
 
     async def _require_approval(self, event: AuditEvent, rule: ComplianceRule):
@@ -700,12 +677,8 @@ class AuditLogger:
                 for row in rows:
                     event = dict(row)
                     event["details"] = json.loads(event["details"] or "{}")
-                    event["compliance_tags"] = json.loads(
-                        event["compliance_tags"] or "[]"
-                    )
-                    event["related_events"] = json.loads(
-                        event["related_events"] or "[]"
-                    )
+                    event["compliance_tags"] = json.loads(event["compliance_tags"] or "[]")
+                    event["related_events"] = json.loads(event["related_events"] or "[]")
                     events.append(event)
 
                 return events
@@ -747,9 +720,7 @@ class AuditLogger:
                     severity = violation[3]  # severity column
                     rule = violation[2]  # rule_id column
 
-                    violations_by_severity[severity] = (
-                        violations_by_severity.get(severity, 0) + 1
-                    )
+                    violations_by_severity[severity] = violations_by_severity.get(severity, 0) + 1
                     violations_by_rule[rule] = violations_by_rule.get(rule, 0) + 1
 
                 return {
@@ -788,9 +759,7 @@ class AuditLogger:
     ) -> Union[str, pd.DataFrame]:
         """Export audit data."""
         try:
-            events = self.query_events(
-                start_date=start_date, end_date=end_date, limit=10000
-            )
+            events = self.query_events(start_date=start_date, end_date=end_date, limit=10000)
 
             df = pd.DataFrame(events)
 
@@ -876,9 +845,7 @@ def get_audit_logger() -> AuditLogger:
 
 
 # Decorators for easy audit logging
-def audit_operation(
-    operation: str, event_type: AuditEventType = AuditEventType.USER_ACTION
-):
+def audit_operation(operation: str, event_type: AuditEventType = AuditEventType.USER_ACTION):
     """Decorator to audit function calls."""
 
     def decorator(func):

@@ -22,7 +22,7 @@ def check_basic_syntax():
         "src/core/arbitrage.py",
         "src/core/portfolio.py",
         "src/execution/trading.py",
-        "src/clients/kalexi_client.py",
+        "src/clients/kalshi_client.py",
     ]
 
     syntax_ok = True
@@ -45,7 +45,7 @@ def check_import_chain():
         from src.main import ArbitrageBot
         from src.core.arbitrage import ArbitrageDetector
         from src.execution.trading import TradingExecutor
-        from src.clients.kalexi_client import KalshiClient
+        from src.clients.kalshi_client import KalshiClient
         from src.utils.config import Config
 
         print("  ✅ All core imports successful")
@@ -128,15 +128,16 @@ def check_kalshi_client():
     print("\n🔑 CHECKING KALSHI CLIENT...")
 
     try:
-        from src.clients.kalexi_client import KalshiClient
+        from src.clients.kalshi_client import KalshiClient
+        from src.utils.config import Config
         from unittest.mock import Mock, patch
 
-        # Test initialization
+        config = Config()
         with patch(
-            "src.clients.kalexi_client.KalshiClient._authenticate",
+            "src.clients.kalshi_client.KalshiClient._authenticate",
             Mock(return_value=True),
         ):
-            client = KalshiClient(demo_mode=True)
+            client = KalshiClient(config)
             print("  ✅ Kalshi client initialization works")
             print("  ✅ Authentication method exists")
 

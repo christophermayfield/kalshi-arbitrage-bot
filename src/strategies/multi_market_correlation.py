@@ -5,17 +5,19 @@ Advanced cross-market and cross-exchange correlation analysis with automated tra
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, Any, Set
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+import networkx as nx
 import numpy as np
 import pandas as pd
-from scipy.stats import pearsonr
-from scipy.optimize import minimize
-from sklearn.cluster import DBSCAN
-import networkx as nx
 import redis.asyncio as redis
+from scipy.optimize import minimize
+from scipy.stats import pearsonr
+from sklearn.cluster import DBSCAN
 
 from ..utils.performance_cache import PerformanceCache
 
@@ -116,48 +118,30 @@ class MultiMarketCorrelationTrader:
         self.correlation_config = config.get("correlation_trading", {})
 
         # Correlation tracking parameters
-        self.correlation_lookback = self.correlation_config.get(
-            "correlation_lookback", 30
-        )  # periods
+        self.correlation_lookback = self.correlation_config.get("correlation_lookback", 30)  # periods
         self.min_correlation = self.correlation_config.get("min_correlation", 0.5)
-        self.max_correlation_deviation = self.correlation_config.get(
-            "max_correlation_deviation", 0.2
-        )
+        self.max_correlation_deviation = self.correlation_config.get("max_correlation_deviation", 0.2)
 
         # Trading parameters
-        self.min_spread_threshold = self.correlation_config.get(
-            "min_spread_threshold", 0.01
-        )  # 1%
-        self.max_position_per_pair = self.correlation_config.get(
-            "max_position_per_pair", 5000
-        )
-        self.risk_limit_per_trade = self.correlation_config.get(
-            "risk_limit_per_trade", 0.02
-        )  # 2%
+        self.min_spread_threshold = self.correlation_config.get("min_spread_threshold", 0.01)  # 1%
+        self.max_position_per_pair = self.correlation_config.get("max_position_per_pair", 5000)
+        self.risk_limit_per_trade = self.correlation_config.get("risk_limit_per_trade", 0.02)  # 2%
 
         # Market universe
-        self.markets = self.correlation_config.get(
-            "markets", ["spot", "futures", "perpetual"]
-        )
-        self.exchanges = self.correlation_config.get(
-            "exchanges", ["binance", "coinbase", "kraken", "bybit"]
-        )
+        self.markets = self.correlation_config.get("markets", ["spot", "futures", "perpetual"])
+        self.exchanges = self.correlation_config.get("exchanges", ["binance", "coinbase", "kraken", "bybit"])
         self.assets = self.correlation_config.get("assets", ["BTC", "ETH", "BNB"])
 
         # Correlation tracking
         self.correlation_pairs: Dict[str, CorrelationPair] = {}
-        self.correlation_history: Dict[str, List[Tuple[datetime, float]]] = defaultdict(
-            list
-        )
+        self.correlation_history: Dict[str, List[Tuple[datetime, float]]] = defaultdict(list)
 
         # Trading signals
         self.active_signals: Dict[str, CorrelationSignal] = {}
         self.signal_history: List[CorrelationSignal] = []
 
         # Market data
-        self.market_data: Dict[str, Dict[str, pd.DataFrame]] = defaultdict(
-            dict
-        )  # exchange -> market -> data
+        self.market_data: Dict[str, Dict[str, pd.DataFrame]] = defaultdict(dict)  # exchange -> market -> data
 
         # Performance metrics
         self.performance_metrics: Dict[str, Any] = defaultdict(float)
@@ -167,9 +151,7 @@ class MultiMarketCorrelationTrader:
         self.correlation_clusters: Dict[int, List[str]] = {}
 
         # Performance cache
-        self.cache = PerformanceCache(
-            redis_url=config.get("redis_url", "redis://localhost:6379"), default_ttl=30
-        )
+        self.cache = PerformanceCache(redis_url=config.get("redis_url", "redis://localhost:6379"), default_ttl=30)
 
         # Active positions
         self.active_positions: Dict[str, Dict] = {}
@@ -375,9 +357,7 @@ class MultiMarketCorrelationTrader:
 
                         # Keep only last 100 data points
                         if len(self.market_data[exchange][market]) > 100:
-                            self.market_data[exchange][market] = self.market_data[
-                                exchange
-                            ][market].iloc[-100:]
+                            self.market_data[exchange][market] = self.market_data[exchange][market].iloc[-100:]
 
         except Exception as e:
             logger.error(f"Market data update failed: {e}")
@@ -386,12 +366,8 @@ class MultiMarketCorrelationTrader:
         """Calculate correlation for a specific pair"""
         try:
             # Get price data for both markets
-            data1 = await self._get_market_data(
-                pair.exchange1, pair.market1, pair.asset1
-            )
-            data2 = await self._get_market_data(
-                pair.exchange2, pair.market2, pair.asset2
-            )
+            data1 = await self._get_market_data(pair.exchange1, pair.market1, pair.asset1)
+            data2 = await self._get_market_data(pair.exchange2, pair.market2, pair.asset2)
 
             if (
                 data1 is None
@@ -411,18 +387,13 @@ class MultiMarketCorrelationTrader:
 
             # Calculate rolling correlation
             rolling_window = min(20, len(prices1))
-            rolling_correlation = np.corrcoef(
-                prices1[-rolling_window:], prices2[-rolling_window:]
-            )[0, 1]
+            rolling_correlation = np.corrcoef(prices1[-rolling_window:], prices2[-rolling_window:])[0, 1]
 
             # Calculate spread
             spread = prices1[-1] - prices2[-1]
 
             # Calculate spread statistics
-            historical_spreads = (
-                prices1[-self.correlation_lookback :]
-                - prices2[-self.correlation_lookback :]
-            )
+            historical_spreads = prices1[-self.correlation_lookback :] - prices2[-self.correlation_lookback :]
             spread_mean = np.mean(historical_spreads)
             spread_std = np.std(historical_spreads)
 
@@ -448,9 +419,7 @@ class MultiMarketCorrelationTrader:
                 if len(recent_corrs) >= 3:
                     if np.polyfit(range(len(recent_corrs)), recent_corrs, 1)[0] > 0.01:
                         pair.correlation_trend = "increasing"
-                    elif (
-                        np.polyfit(range(len(recent_corrs)), recent_corrs, 1)[0] < -0.01
-                    ):
+                    elif np.polyfit(range(len(recent_corrs)), recent_corrs, 1)[0] < -0.01:
                         pair.correlation_trend = "decreasing"
                     else:
                         pair.correlation_trend = "stable"
@@ -461,16 +430,12 @@ class MultiMarketCorrelationTrader:
 
             # Keep only last 100 historical correlations
             if len(self.correlation_history[history_key]) > 100:
-                self.correlation_history[history_key] = self.correlation_history[
-                    history_key
-                ][-100:]
+                self.correlation_history[history_key] = self.correlation_history[history_key][-100:]
 
         except Exception as e:
             logger.error(f"Pair correlation calculation failed: {e}")
 
-    async def _get_market_data(
-        self, exchange: str, market: str, asset: str
-    ) -> Optional[pd.DataFrame]:
+    async def _get_market_data(self, exchange: str, market: str, asset: str) -> Optional[pd.DataFrame]:
         """Get market data for specific exchange/market/asset"""
         try:
             market_key = f"{exchange}:{market}"
@@ -545,16 +510,11 @@ class MultiMarketCorrelationTrader:
                         self.correlation_clusters[label].append(node_id)
 
             except Exception as e:
-                logger.debug(
-                    f"Clustering failed (might be expected for small networks): {e}"
-                )
+                logger.debug(f"Clustering failed (might be expected for small networks): {e}")
 
                 # Fallback: use connected components
                 self.correlation_clusters = {
-                    i: list(component)
-                    for i, component in enumerate(
-                        nx.connected_components(self.correlation_network)
-                    )
+                    i: list(component) for i, component in enumerate(nx.connected_components(self.correlation_network))
                 }
 
         except Exception as e:
@@ -610,9 +570,7 @@ class MultiMarketCorrelationTrader:
             logger.error(f"Correlation signal generation failed: {e}")
             return []
 
-    async def _generate_convergence_signal(
-        self, pair: CorrelationPair
-    ) -> Optional[CorrelationSignal]:
+    async def _generate_convergence_signal(self, pair: CorrelationPair) -> Optional[CorrelationSignal]:
         """Generate convergence trading signal"""
         try:
             if abs(pair.correlation_value) < self.min_correlation:
@@ -644,35 +602,25 @@ class MultiMarketCorrelationTrader:
             confidence = abs(pair.correlation_value) * min(1.0, pair.z_score / 2.0)
 
             # Get current prices
-            data1 = await self._get_market_data(
-                pair.exchange1, pair.market1, pair.asset1
-            )
-            data2 = await self._get_market_data(
-                pair.exchange2, pair.market2, pair.asset2
-            )
+            data1 = await self._get_market_data(pair.exchange1, pair.market1, pair.asset1)
+            data2 = await self._get_market_data(pair.exchange2, pair.market2, pair.asset2)
 
             if data1 is None or data2 is None:
                 return None
+
+            pair_key = f"{pair.exchange1}:{pair.market1}:{pair.asset1}-{pair.exchange2}:{pair.market2}:{pair.asset2}"
 
             prices = [data1["close"].iloc[-1], data2["close"].iloc[-1]]
 
             # Calculate targets and stops
             targets = [
-                prices[0] * (1 - 0.01)
-                if action.startswith("short")
-                else prices[0] * (1 + 0.01),
-                prices[1] * (1 + 0.01)
-                if action.startswith("long")
-                else prices[1] * (1 - 0.01),
+                prices[0] * (1 - 0.01) if action.startswith("short") else prices[0] * (1 + 0.01),
+                prices[1] * (1 + 0.01) if action.startswith("long") else prices[1] * (1 - 0.01),
             ]
 
             stops = [
-                prices[0] * (1 + 0.02)
-                if action.startswith("short")
-                else prices[0] * (1 - 0.02),
-                prices[1] * (1 - 0.02)
-                if action.startswith("long")
-                else prices[1] * (1 + 0.02),
+                prices[0] * (1 + 0.02) if action.startswith("short") else prices[0] * (1 - 0.02),
+                prices[1] * (1 - 0.02) if action.startswith("long") else prices[1] * (1 + 0.02),
             ]
 
             signal = CorrelationSignal(
@@ -700,16 +648,11 @@ class MultiMarketCorrelationTrader:
             logger.error(f"Convergence signal generation failed: {e}")
             return None
 
-    async def _generate_divergence_signal(
-        self, pair: CorrelationPair
-    ) -> Optional[CorrelationSignal]:
+    async def _generate_divergence_signal(self, pair: CorrelationPair) -> Optional[CorrelationSignal]:
         """Generate divergence trading signal"""
         try:
             # Divergence occurs when correlation is breaking down
-            if (
-                pair.correlation_trend == "decreasing"
-                and abs(pair.correlation_value) < 0.5
-            ):
+            if pair.correlation_trend == "decreasing" and abs(pair.correlation_value) < 0.5:
                 # Both assets - position based on individual direction
                 action = "neutral"
                 position_sizes = [0, 0]
@@ -722,9 +665,7 @@ class MultiMarketCorrelationTrader:
             logger.error(f"Divergence signal generation failed: {e}")
             return None
 
-    async def _generate_breakout_signal(
-        self, pair: CorrelationPair
-    ) -> Optional[CorrelationSignal]:
+    async def _generate_breakout_signal(self, pair: CorrelationPair) -> Optional[CorrelationSignal]:
         """Generate breakout trading signal"""
         try:
             # Breakout occurs when spread moves beyond recent extremes
@@ -742,11 +683,13 @@ class MultiMarketCorrelationTrader:
                 risk_score = min(1.0, pair.z_score / 4.0)
 
                 # Get current prices
-                data1 = await self._get_market_data(
-                    pair.exchange1, pair.market1, pair.asset1
-                )
+                data1 = await self._get_market_data(pair.exchange1, pair.market1, pair.asset1)
                 if data1 is None:
                     return None
+
+                pair_key = (
+                    f"{pair.exchange1}:{pair.market1}:{pair.asset1}-{pair.exchange2}:{pair.market2}:{pair.asset2}"
+                )
 
                 price = data1["close"].iloc[-1]
 
@@ -821,9 +764,7 @@ class MultiMarketCorrelationTrader:
             logger.error(f"Correlation breakout detection failed: {e}")
             return False
 
-    def _rank_correlation_signals(
-        self, signals: List[CorrelationSignal]
-    ) -> List[CorrelationSignal]:
+    def _rank_correlation_signals(self, signals: List[CorrelationSignal]) -> List[CorrelationSignal]:
         """Rank signals by quality"""
         try:
 
@@ -886,39 +827,23 @@ class MultiMarketCorrelationTrader:
                 close_reason = ""
 
                 # Check stop loss
-                for i, (position_size, stop_price) in enumerate(
-                    zip(signal.position_sizes, signal.stops)
-                ):
+                for i, (position_size, stop_price) in enumerate(zip(signal.position_sizes, signal.stops)):
                     if position_size != 0 and stop_price > 0:
                         # Check if stop has been hit
-                        if (
-                            signal.action.startswith("long")
-                            and signal.entry_prices[i] < stop_price
-                        ):
+                        if signal.action.startswith("long") and signal.entry_prices[i] < stop_price:
                             should_close = True
                             close_reason = "stop_loss"
-                        elif (
-                            signal.action.startswith("short")
-                            and signal.entry_prices[i] > stop_price
-                        ):
+                        elif signal.action.startswith("short") and signal.entry_prices[i] > stop_price:
                             should_close = True
                             close_reason = "stop_loss"
 
                 # Check take profit
-                for i, (position_size, target_price) in enumerate(
-                    zip(signal.position_sizes, signal.targets)
-                ):
+                for i, (position_size, target_price) in enumerate(zip(signal.position_sizes, signal.targets)):
                     if position_size != 0 and target_price > 0:
-                        if (
-                            signal.action.startswith("long")
-                            and signal.entry_prices[i] > target_price
-                        ):
+                        if signal.action.startswith("long") and signal.entry_prices[i] > target_price:
                             should_close = True
                             close_reason = "take_profit"
-                        elif (
-                            signal.action.startswith("short")
-                            and signal.entry_prices[i] < target_price
-                        ):
+                        elif signal.action.startswith("short") and signal.entry_prices[i] < target_price:
                             should_close = True
                             close_reason = "take_profit"
 
@@ -957,18 +882,12 @@ class MultiMarketCorrelationTrader:
         """Update performance metrics"""
         try:
             self.performance_metrics["active_positions"] = len(self.active_positions)
-            self.performance_metrics["total_signals_generated"] = len(
-                self.signal_history
-            )
+            self.performance_metrics["total_signals_generated"] = len(self.signal_history)
 
             # Calculate hit rate
             if self.performance_metrics["positions_closed"] > 0:
-                profit_closes = self.performance_metrics.get(
-                    "close_reason_take_profit", 0
-                )
-                self.performance_metrics["hit_rate"] = (
-                    profit_closes / self.performance_metrics["positions_closed"]
-                )
+                profit_closes = self.performance_metrics.get("close_reason_take_profit", 0)
+                self.performance_metrics["hit_rate"] = profit_closes / self.performance_metrics["positions_closed"]
 
         except Exception as e:
             logger.error(f"Performance metrics update failed: {e}")
@@ -997,26 +916,16 @@ class MultiMarketCorrelationTrader:
         """Get comprehensive correlation trading report"""
         try:
             # Calculate correlation statistics
-            correlation_values = [
-                p.correlation_value for p in self.correlation_pairs.values()
-            ]
+            correlation_values = [p.correlation_value for p in self.correlation_pairs.values()]
 
             return {
                 "total_correlation_pairs": len(self.correlation_pairs),
                 "active_signals": len(self.active_signals),
                 "correlation_statistics": {
-                    "mean_correlation": np.mean(correlation_values)
-                    if correlation_values
-                    else 0,
-                    "std_correlation": np.std(correlation_values)
-                    if correlation_values
-                    else 0,
-                    "max_correlation": np.max(correlation_values)
-                    if correlation_values
-                    else 0,
-                    "min_correlation": np.min(correlation_values)
-                    if correlation_values
-                    else 0,
+                    "mean_correlation": np.mean(correlation_values) if correlation_values else 0,
+                    "std_correlation": np.std(correlation_values) if correlation_values else 0,
+                    "max_correlation": np.max(correlation_values) if correlation_values else 0,
+                    "min_correlation": np.min(correlation_values) if correlation_values else 0,
                 },
                 "strong_correlations": [
                     {
@@ -1029,8 +938,7 @@ class MultiMarketCorrelationTrader:
                     if abs(pair.correlation_value) > 0.7
                 ],
                 "correlation_clusters": {
-                    str(cluster_id): nodes
-                    for cluster_id, nodes in self.correlation_clusters.items()
+                    str(cluster_id): nodes for cluster_id, nodes in self.correlation_clusters.items()
                 },
                 "performance_metrics": dict(self.performance_metrics),
                 "recent_signals": [
@@ -1062,9 +970,7 @@ async def create_correlation_trader(
     return trader
 
 
-def calculate_correlation_momentum(
-    correlation_history: List[Tuple[datetime, float]], window: int = 10
-) -> float:
+def calculate_correlation_momentum(correlation_history: List[Tuple[datetime, float]], window: int = 10) -> float:
     """Calculate momentum of correlation changes"""
     if len(correlation_history) < window:
         return 0.0

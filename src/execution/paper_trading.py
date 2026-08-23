@@ -4,10 +4,10 @@ Paper Trading Simulator - Simulates real market execution for testing strategies
 
 import asyncio
 import random
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any
-from datetime import datetime, timezone
 from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
 from src.core.orderbook import OrderBook, OrderBookLevel, OrderSide
 from src.utils.logging_utils import get_logger
@@ -201,7 +201,7 @@ class PaperTradingSimulator:
         if order.side == "buy" and self.balance < cost + commission:
             order.status = "rejected"
             self.stats["rejected_orders"] += 1
-            logger.warning(f"Paper order rejected: insufficient balance")
+            logger.warning("Paper order rejected: insufficient balance")
             return
 
         # Execute fill
@@ -239,9 +239,7 @@ class PaperTradingSimulator:
 
         logger.debug(f"Paper order filled: {order.order_id} @ {fill_price}")
 
-    def _update_position(
-        self, market_id: str, side: str, quantity: int, price: int
-    ) -> None:
+    def _update_position(self, market_id: str, side: str, quantity: int, price: int) -> None:
         """Update position after a trade."""
         if market_id not in self.positions:
             self.positions[market_id] = PaperPosition(
@@ -272,9 +270,7 @@ class PaperTradingSimulator:
                 # Adding to short position
                 total_cost = abs(pos.quantity) * pos.avg_price + quantity * price
                 pos.quantity -= quantity
-                pos.avg_price = (
-                    total_cost // abs(pos.quantity) if pos.quantity < 0 else 0
-                )
+                pos.avg_price = total_cost // abs(pos.quantity) if pos.quantity < 0 else 0
             else:
                 # Closing long position
                 if quantity >= pos.quantity:
@@ -304,9 +300,7 @@ class PaperTradingSimulator:
         """Get order by ID."""
         return self.orders.get(order_id)
 
-    def get_orders(
-        self, market_id: Optional[str] = None, status: Optional[str] = None
-    ) -> List[PaperOrder]:
+    def get_orders(self, market_id: Optional[str] = None, status: Optional[str] = None) -> List[PaperOrder]:
         """Get orders with optional filtering."""
         orders = list(self.orders.values())
 
@@ -342,13 +336,9 @@ class PaperTradingSimulator:
                 current_price = ob.get_mid_price()
 
                 if current_price and pos.quantity > 0:
-                    pos.unrealized_pnl = int(
-                        (current_price - pos.avg_price) * pos.quantity
-                    )
+                    pos.unrealized_pnl = int((current_price - pos.avg_price) * pos.quantity)
                 elif current_price and pos.quantity < 0:
-                    pos.unrealized_pnl = int(
-                        (pos.avg_price - current_price) * abs(pos.quantity)
-                    )
+                    pos.unrealized_pnl = int((pos.avg_price - current_price) * abs(pos.quantity))
 
             total_unrealized += pos.unrealized_pnl
 
@@ -368,9 +358,7 @@ class PaperTradingSimulator:
             "total_pnl": self.get_total_pnl(),
             "realized_pnl": sum(pos.realized_pnl for pos in self.positions.values()),
             "unrealized_pnl": self.calculate_unrealized_pnl(),
-            "open_positions": sum(
-                1 for p in self.positions.values() if p.quantity != 0
-            ),
+            "open_positions": sum(1 for p in self.positions.values() if p.quantity != 0),
         }
 
     def reset(self) -> None:
@@ -408,16 +396,8 @@ class PaperTradingSimulator:
         total_trades = len(winning_trades) + len(losing_trades)
         win_rate = len(winning_trades) / total_trades if total_trades > 0 else 0
 
-        avg_win = (
-            sum(p.realized_pnl for p in winning_trades) / len(winning_trades)
-            if winning_trades
-            else 0
-        )
-        avg_loss = (
-            sum(p.realized_pnl for p in losing_trades) / len(losing_trades)
-            if losing_trades
-            else 0
-        )
+        avg_win = sum(p.realized_pnl for p in winning_trades) / len(winning_trades) if winning_trades else 0
+        avg_loss = sum(p.realized_pnl for p in losing_trades) / len(losing_trades) if losing_trades else 0
 
         return {
             "summary": {
@@ -426,9 +406,7 @@ class PaperTradingSimulator:
                 "total_pnl": self.get_total_pnl(),
                 "realized_pnl": sum(p.realized_pnl for p in self.positions.values()),
                 "unrealized_pnl": self.calculate_unrealized_pnl(),
-                "total_return_pct": (
-                    (self.balance - self.initial_balance) / self.initial_balance * 100
-                )
+                "total_return_pct": ((self.balance - self.initial_balance) / self.initial_balance * 100)
                 if self.initial_balance > 0
                 else 0,
             },
@@ -453,11 +431,7 @@ class PaperTradingSimulator:
                 "total_commission": self.stats["total_commission"],
             },
             "positions": {
-                "open_positions": sum(
-                    1 for p in self.positions.values() if p.quantity != 0
-                ),
-                "total_realized_pnl": sum(
-                    p.realized_pnl for p in self.positions.values()
-                ),
+                "open_positions": sum(1 for p in self.positions.values() if p.quantity != 0),
+                "total_realized_pnl": sum(p.realized_pnl for p in self.positions.values()),
             },
         }

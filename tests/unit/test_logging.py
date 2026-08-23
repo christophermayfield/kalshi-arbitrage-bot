@@ -1,11 +1,13 @@
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 
 def test_setup_logging():
-    from src.utils.logging_utils import setup_logging
     import logging
+
+    from src.utils.logging_utils import setup_logging
 
     logger = setup_logging(level="DEBUG")
 

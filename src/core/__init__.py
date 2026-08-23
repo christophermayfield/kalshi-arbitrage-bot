@@ -3,15 +3,15 @@ from .circuit_breaker import (
     CircuitBreakerConfig,
     CircuitBreakerManager,
     CircuitBreakerStats,
+    CircuitOpenError,
     CircuitState,
-    CircuitOpenError
 )
 
 __all__ = [
-    'CircuitBreaker',
-    'CircuitBreakerConfig',
-    'CircuitBreakerManager',
-    'CircuitBreakerStats',
-    'CircuitState',
-    'CircuitOpenError'
+    "CircuitBreaker",
+    "CircuitBreakerConfig",
+    "CircuitBreakerManager",
+    "CircuitBreakerStats",
+    "CircuitState",
+    "CircuitOpenError",
 ]

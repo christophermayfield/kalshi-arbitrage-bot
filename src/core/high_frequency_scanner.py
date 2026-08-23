@@ -3,17 +3,17 @@
 import asyncio
 import logging
 import time
-from typing import Dict, List, Any, Optional, Set
-from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Set
 
-from src.core.orderbook import OrderBook
-from src.core.arbitrage import ArbitrageDetector, ArbitrageOpportunity
-from src.core.statistical_arbitrage import StatisticalArbitrageDetector
 from src.clients.kalshi_client import KalshiClient
+from src.core.arbitrage import ArbitrageDetector, ArbitrageOpportunity
+from src.core.opportunity_scoring import get_scoring_service
+from src.core.orderbook import OrderBook
+from src.core.statistical_arbitrage import StatisticalArbitrageDetector
 from src.utils.logging_utils import get_logger
 from src.utils.performance_cache import get_cache_manager
-from src.core.opportunity_scoring import get_scoring_service
 
 logger = get_logger("high_frequency_scanner")
 
@@ -67,9 +67,7 @@ class HighFrequencyScanner:
         self.market_priorities = {}
         self.last_market_updates: Dict[str, float] = {}
 
-        logger.info(
-            f"High-frequency scanner initialized with {scan_interval_ms}ms interval"
-        )
+        logger.info(f"High-frequency scanner initialized with {scan_interval_ms}ms interval")
 
     async def start_scanning(self):
         """Start the high-frequency scanning loop."""
@@ -119,20 +117,14 @@ class HighFrequencyScanner:
 
                 # Score and prioritize opportunities
                 if opportunities:
-                    scored_opps = (
-                        await self.scoring_service.score_and_rank_opportunities(
-                            opportunities
-                        )
-                    )
+                    scored_opps = await self.scoring_service.score_and_rank_opportunities(opportunities)
 
                     # Update opportunity cache
                     await self._update_opportunity_cache(scored_opps)
 
                     # Log top opportunities
                     top_3 = scored_opps[:3]
-                    logger.info(
-                        f"Top opportunities: {[(opp.opportunity_id, opp.total_score) for opp in top_3]}"
-                    )
+                    logger.info(f"Top opportunities: {[(opp.opportunity_id, opp.total_score) for opp in top_3]}")
 
                 # Update performance stats
                 scan_time = time.time() - scan_start
@@ -184,11 +176,7 @@ class HighFrequencyScanner:
 
                     if stat_opps:
                         # Score statistical opportunities
-                        scored_stat_opps = (
-                            await self.scoring_service.score_and_rank_opportunities(
-                                stat_opps
-                            )
-                        )
+                        scored_stat_opps = await self.scoring_service.score_and_rank_opportunities(stat_opps)
 
                         # Update cache
                         await self._update_statistical_cache(scored_stat_opps)
@@ -235,9 +223,7 @@ class HighFrequencyScanner:
             logger.info(f"Initialized {len(self.watched_markets)} watched markets")
 
             # Cache market list
-            await self.cache_manager.cache.set_orderbook(
-                "watched_markets", list(self.watched_markets)
-            )
+            await self.cache_manager.cache.set_orderbook("watched_markets", list(self.watched_markets))
 
         except Exception as e:
             logger.error(f"Failed to initialize watched markets: {e}")
@@ -301,13 +287,9 @@ class HighFrequencyScanner:
             cached_orderbook = await self.cache_manager.cache.get_orderbook(market_id)
             if cached_orderbook and cached_orderbook:
                 try:
-                    orderbooks[market_id] = OrderBook.from_api_response(
-                        cached_orderbook
-                    )
+                    orderbooks[market_id] = OrderBook.from_api_response(cached_orderbook)
                 except Exception as e:
-                    logger.debug(
-                        f"Failed to deserialize cached orderbook for {market_id}: {e}"
-                    )
+                    logger.debug(f"Failed to deserialize cached orderbook for {market_id}: {e}")
                     missing_markets.append(market_id)
             else:
                 missing_markets.append(market_id)
@@ -323,9 +305,7 @@ class HighFrequencyScanner:
                 fetch_tasks.append((market_id, task))
 
             # Wait for all fetches
-            results = await asyncio.gather(
-                *[task for _, task in fetch_tasks], return_exceptions=True
-            )
+            results = await asyncio.gather(*[task for _, task in fetch_tasks], return_exceptions=True)
 
             # Process results
             for i, (market_id, _) in enumerate(fetch_tasks):
@@ -342,9 +322,7 @@ class HighFrequencyScanner:
                             "asks": [ask.__dict__ for ask in result.asks],
                             "timestamp": datetime.now(timezone.utc).isoformat(),
                         }
-                        await self.cache_manager.cache.set_orderbook(
-                            market_id, orderbook_data
-                        )
+                        await self.cache_manager.cache.set_orderbook(market_id, orderbook_data)
 
                         self.last_market_updates[market_id] = time.time()
 
@@ -411,9 +389,7 @@ class HighFrequencyScanner:
             "high_frequency_cache",
         )
 
-        logger.debug(
-            f"Opportunity cache updated: {len(opportunities)} new, {len(old_opps)} removed"
-        )
+        logger.debug(f"Opportunity cache updated: {len(opportunities)} new, {len(old_opps)} removed")
 
     async def _update_statistical_cache(self, opportunities: List[Any]):
         """Update statistical opportunity cache."""
@@ -432,21 +408,15 @@ class HighFrequencyScanner:
         # Merge with existing cache
         self.opportunity_cache.update(stat_opps)
 
-        logger.debug(
-            f"Statistical cache updated: {len(opportunities)} new opportunities"
-        )
+        logger.debug(f"Statistical cache updated: {len(opportunities)} new opportunities")
 
     async def _cache_scan_results(self, opportunity_count: int, scan_time: float):
         """Cache scan performance results."""
         self.last_scan_time = time.time()
 
         # Update performance metrics
-        await self.cache_manager.cache.increment_metrics(
-            "opportunities_found", opportunity_count
-        )
-        await self.cache_manager.cache.increment_metrics(
-            "scan_time_ms", int(scan_time * 1000)
-        )
+        await self.cache_manager.cache.increment_metrics("opportunities_found", opportunity_count)
+        await self.cache_manager.cache.increment_metrics("scan_time_ms", int(scan_time * 1000))
 
         # Cache latest scan summary
         scan_summary = {
@@ -457,9 +427,7 @@ class HighFrequencyScanner:
             "active_markets": len(self.watched_markets),
         }
 
-        await self.cache_manager.cache.set_orderbook(
-            "latest_scan_summary", scan_summary
-        )
+        await self.cache_manager.cache.set_orderbook("latest_scan_summary", scan_summary)
 
     async def _update_performance_metrics(self):
         """Update and analyze performance metrics."""
@@ -499,9 +467,7 @@ class HighFrequencyScanner:
         )
 
         # Cache performance metrics
-        await self.cache_manager.cache.set_orderbook(
-            "scanner_performance", self.latency_stats
-        )
+        await self.cache_manager.cache.set_orderbook("scanner_performance", self.latency_stats)
 
         # Log performance summary
         if int(time.time()) % 60 == 0:  # Every minute
@@ -534,9 +500,7 @@ class HighFrequencyScanner:
         # Calculate optimal interval based on opportunity frequency
         recent_counts = self.opportunity_counts[-50:]
         total_opportunities = sum(recent_counts)
-        opportunities_per_second = total_opportunities / (
-            len(recent_counts) * self.scan_interval_ms / 1000
-        )
+        opportunities_per_second = total_opportunities / (len(recent_counts) * self.scan_interval_ms / 1000)
 
         # Optimize for higher opportunity discovery rate
         if opportunities_per_second < 0.1:  # Less than 0.1 opportunities per second
@@ -549,9 +513,7 @@ class HighFrequencyScanner:
             return  # No change needed
 
         if new_interval != self.scan_interval_ms:
-            logger.info(
-                f"Optimizing scan interval: {self.scan_interval_ms}ms -> {new_interval}ms"
-            )
+            logger.info(f"Optimizing scan interval: {self.scan_interval_ms}ms -> {new_interval}ms")
             self.scan_interval_ms = new_interval
 
 
@@ -575,9 +537,7 @@ class ScanningService:
 
         scan_config = {
             "scan_interval_ms": self.config.get("scanning.scan_interval_ms", 100),
-            "max_concurrent_scans": self.config.get(
-                "scanning.max_concurrent_scans", 20
-            ),
+            "max_concurrent_scans": self.config.get("scanning.max_concurrent_scans", 20),
             "cache_ttl_seconds": self.config.get("scanning.cache_ttl_seconds", 5),
         }
 

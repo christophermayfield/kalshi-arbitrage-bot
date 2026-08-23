@@ -1,12 +1,13 @@
 """Integration tests for complete trading flows."""
 
-import pytest
+import os
+import sys
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
-import sys
-import os
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'fixtures'))
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "fixtures"))
 
 from mock_kalshi_api import MockKalshiAPI
 

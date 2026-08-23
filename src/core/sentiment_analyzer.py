@@ -1,12 +1,13 @@
-from typing import Dict, List, Any, Optional
-from datetime import datetime, timezone
-import aiohttp
 import json
-from dataclasses import dataclass
 from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
 
-from src.utils.logging_utils import get_logger
+import aiohttp
+
 from src.utils.database import Database
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("sentiment_analyzer")
 
@@ -31,9 +32,7 @@ class NewsSentimentAnalyzer:
         self.db = Database()
         self._cache: Dict[str, Dict[str, Any]] = {}
 
-    async def fetch_finnhub_sentiment(
-        self, query: str, sources: List[str] = None
-    ) -> Optional[List[SentimentScore]]:
+    async def fetch_finnhub_sentiment(self, query: str, sources: List[str] = None) -> Optional[List[SentimentScore]]:
         """Fetch sentiment from Finnhub API"""
         if not self.api_key:
             logger.warning("Finnhub API key not provided")
@@ -78,18 +77,14 @@ class NewsSentimentAnalyzer:
                         source="finnhub",
                         score=score,
                         confidence=0.8,  # Finnhub confidence
-                        timestamp=article.get(
-                            "datetime", datetime.now(timezone.utc).isoformat()
-                        ),
+                        timestamp=article.get("datetime", datetime.now(timezone.utc).isoformat()),
                         text=article.get("headline", ""),
                     )
                 )
 
         return scores
 
-    async def fetch_newsapi_sentiment(
-        self, query: str, language: str = "en"
-    ) -> Optional[List[SentimentScore]]:
+    async def fetch_newsapi_sentiment(self, query: str, language: str = "en") -> Optional[List[SentimentScore]]:
         """Fetch sentiment from NewsAPI"""
         if not self.api_key:
             logger.warning("NewsAPI key not provided")
@@ -138,9 +133,7 @@ class NewsSentimentAnalyzer:
                         SentimentScore(
                             source="newsapi",
                             score=compound_score,
-                            confidence=abs(
-                                compound_score
-                            ),  # Higher confidence for extreme scores
+                            confidence=abs(compound_score),  # Higher confidence for extreme scores
                             timestamp=datetime.now(timezone.utc).isoformat(),
                             text=article["title"],
                         )
@@ -162,9 +155,7 @@ class SocialSentimentAnalyzer:
         self.cache_ttl = 1800  # 30 minutes cache
         self.db = Database()
 
-    async def fetch_twitter_sentiment(
-        self, query: str, count: int = 100
-    ) -> Optional[List[SentimentScore]]:
+    async def fetch_twitter_sentiment(self, query: str, count: int = 100) -> Optional[List[SentimentScore]]:
         """Fetch sentiment from Twitter API"""
         if not self.twitter_bearer_token:
             logger.warning("Twitter API key not provided")
@@ -181,9 +172,7 @@ class SocialSentimentAnalyzer:
                 }
                 headers = {"Authorization": f"Bearer {self.twitter_bearer_token}"}
 
-                async with session.get(
-                    url, params=params, headers=headers, timeout=15
-                ) as response:
+                async with session.get(url, params=params, headers=headers, timeout=15) as response:
                     if response.status == 200:
                         data = await response.json()
                         return self._process_twitter_tweets(data)
@@ -218,9 +207,7 @@ class SocialSentimentAnalyzer:
                             source="twitter",
                             score=compound_score,
                             confidence=abs(compound_score) * engagement_weight,
-                            timestamp=tweet.get(
-                                "created_at", datetime.now(timezone.utc).isoformat()
-                            ),
+                            timestamp=tweet.get("created_at", datetime.now(timezone.utc).isoformat()),
                             text=tweet["text"],
                         )
                     )
@@ -232,9 +219,7 @@ class SocialSentimentAnalyzer:
 
         return scores
 
-    async def fetch_stocktwits_sentiment(
-        self, symbol: str
-    ) -> Optional[List[SentimentScore]]:
+    async def fetch_stocktwits_sentiment(self, symbol: str) -> Optional[List[SentimentScore]]:
         """Fetch sentiment from StockTwits"""
         try:
             async with aiohttp.ClientSession() as session:
@@ -280,9 +265,7 @@ class SocialSentimentAnalyzer:
                             source="stocktwits",
                             score=compound_score,
                             confidence=abs(compound_score),
-                            timestamp=message.get(
-                                "created_at", datetime.now(timezone.utc).isoformat()
-                            ),
+                            timestamp=message.get("created_at", datetime.now(timezone.utc).isoformat()),
                             text=message["body"],
                         )
                     )
@@ -303,9 +286,7 @@ class SentimentAggregator:
         self.social_analyzer = SocialSentimentAnalyzer()
         self.db = Database()
 
-    async def get_market_sentiment(
-        self, market_id: str, event_keywords: List[str] = None
-    ) -> Optional[Dict[str, Any]]:
+    async def get_market_sentiment(self, market_id: str, event_keywords: List[str] = None) -> Optional[Dict[str, Any]]:
         """Get aggregated sentiment for a market"""
         event_keywords = event_keywords or []
         query = " ".join([market_id] + event_keywords)
@@ -324,18 +305,14 @@ class SentimentAggregator:
 
         # Fetch social sentiment
         if self.social_analyzer.twitter_bearer_token:
-            twitter_scores = await self.social_analyzer.fetch_twitter_sentiment(
-                query, count=50
-            )
+            twitter_scores = await self.social_analyzer.fetch_twitter_sentiment(query, count=50)
             if twitter_scores:
                 all_scores.extend(twitter_scores)
 
         # Use market symbol for StockTwits if available (extract from market_id)
         symbol = self._extract_symbol(market_id)
         if symbol:
-            stocktwits_scores = await self.social_analyzer.fetch_stocktwits_sentiment(
-                symbol
-            )
+            stocktwits_scores = await self.social_analyzer.fetch_stocktwits_sentiment(symbol)
             if stocktwits_scores:
                 all_scores.extend(stocktwits_scores)
 
@@ -376,9 +353,7 @@ class SentimentAggregator:
         for source, source_scores in by_source.items():
             for score in source_scores:
                 # Weight by recency (newer = higher weight)
-                time_diff = (
-                    now - datetime.fromisoformat(score.timestamp.replace("Z", "+00:00"))
-                ).total_seconds()
+                time_diff = (now - datetime.fromisoformat(score.timestamp.replace("Z", "+00:00"))).total_seconds()
                 recency_weight = max(0.1, 1 - time_diff / 3600)  # Decay over hour
 
                 # Weight by source reliability
@@ -408,26 +383,19 @@ class SentimentAggregator:
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "source_count": len(by_source),
             "total_articles": len(scores),
-            "source_breakdown": {
-                source: len(source_scores)
-                for source, source_scores in by_source.items()
-            },
+            "source_breakdown": {source: len(source_scores) for source, source_scores in by_source.items()},
             "recent_articles": [
                 {
                     "source": score.source,
                     "score": score.score,
-                    "text": score.text[:100] + "..."
-                    if score.text and len(score.text) > 100
-                    else score.text,
+                    "text": score.text[:100] + "..." if score.text and len(score.text) > 100 else score.text,
                     "timestamp": score.timestamp,
                 }
                 for score in sorted(scores, key=lambda x: x.timestamp, reverse=True)[:5]
             ],
         }
 
-    def _save_sentiment_data(
-        self, market_id: str, scores: List[SentimentScore], aggregated: Dict[str, Any]
-    ) -> None:
+    def _save_sentiment_data(self, market_id: str, scores: List[SentimentScore], aggregated: Dict[str, Any]) -> None:
         """Save sentiment data to database"""
         try:
             query = """
@@ -448,9 +416,7 @@ class SentimentAggregator:
         except Exception as e:
             logger.error(f"Error saving sentiment data for market {market_id}: {e}")
 
-    def get_historical_sentiment(
-        self, market_id: str, hours: int = 24
-    ) -> Optional[List[Dict[str, Any]]]:
+    def get_historical_sentiment(self, market_id: str, hours: int = 24) -> Optional[List[Dict[str, Any]]]:
         """Get historical sentiment data for a market"""
         try:
             query = """
@@ -464,9 +430,7 @@ class SentimentAggregator:
             return self.db.query(query, (market_id,))
 
         except Exception as e:
-            logger.error(
-                f"Error retrieving historical sentiment for market {market_id}: {e}"
-            )
+            logger.error(f"Error retrieving historical sentiment for market {market_id}: {e}")
             return None
 
 
@@ -482,9 +446,7 @@ async def get_market_sentiment_signal(
     try:
         if aggregator is None:
             aggregator = SentimentAggregator()
-        sentiment_data = await aggregator.get_market_sentiment(
-            market_id, event_keywords
-        )
+        sentiment_data = await aggregator.get_market_sentiment(market_id, event_keywords)
 
         if not sentiment_data:
             return {

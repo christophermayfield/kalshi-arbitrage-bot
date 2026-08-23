@@ -2,18 +2,19 @@
 Backtesting module for advanced strategy validation and parameter optimization
 """
 
+from src.utils.config import Config
+from src.utils.logging_utils import get_logger
+
 from .advanced_backtesting import (
     BacktestConfig,
-    BacktestResults,
     BacktestMode,
+    BacktestResults,
     OptimizationMethod,
     Trade,
     create_backtest_config,
     create_parameter_grid,
     run_comprehensive_backtest,
 )
-from src.utils.logging_utils import get_logger
-from src.utils.config import Config
 
 __all__ = [
     "BacktestConfig",

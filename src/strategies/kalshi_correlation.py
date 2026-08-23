@@ -4,19 +4,20 @@ Advanced correlation analysis for Kalshi prediction markets
 """
 
 import asyncio
-from typing import Dict, List, Optional, Tuple, Any, Set
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Set, Tuple
+
 import numpy as np
 import pandas as pd
 from scipy.stats import pearsonr, spearmanr
-import json
 
-from src.core.orderbook import OrderBook
 from src.core.arbitrage import ArbitrageOpportunity, ArbitrageType
-from src.utils.logging_utils import get_logger
+from src.core.orderbook import OrderBook
 from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("kalshi_correlation")
 
@@ -105,35 +106,23 @@ class CorrelationOpportunity:
     def to_arbitrage_opportunity(self) -> ArbitrageOpportunity:
         """Convert to standard arbitrage opportunity"""
         arbitrage_type = (
-            ArbitrageType.TRIANGULAR
-            if self.opportunity_type == "triangular"
-            else ArbitrageType.CROSS_MARKET
+            ArbitrageType.TRIANGULAR if self.opportunity_type == "triangular" else ArbitrageType.CROSS_MARKET
         )
 
         return ArbitrageOpportunity(
             id=self.opportunity_id,
             type=arbitrage_type,
             market_id_1=self.correlation.market_id_1,
-            market_id_2=self.correlation.market_id_2
-            if self.market_3_position == 0
-            else None,
-            buy_market_id=self.correlation.market_id_1
-            if self.market_1_position > 0
-            else self.correlation.market_id_2,
-            sell_market_id=self.correlation.market_id_2
-            if self.market_1_position > 0
-            else self.correlation.market_id_1,
+            market_id_2=self.correlation.market_id_2 if self.market_3_position == 0 else None,
+            buy_market_id=self.correlation.market_id_1 if self.market_1_position > 0 else self.correlation.market_id_2,
+            sell_market_id=self.correlation.market_id_2 if self.market_1_position > 0 else self.correlation.market_id_1,
             buy_price=min(self.entry_price_1, self.entry_price_2),
             sell_price=max(self.entry_price_1, self.entry_price_2),
             quantity=abs(self.market_1_position),
             profit_cents=self.expected_profit_cents,
             net_profit_cents=self.expected_profit_cents,
             confidence=self.confidence,
-            risk_level="high"
-            if self.risk_score > 0.7
-            else "medium"
-            if self.risk_score > 0.4
-            else "low",
+            risk_level="high" if self.risk_score > 0.7 else "medium" if self.risk_score > 0.4 else "low",
             execution_window_seconds=self.execution_window_seconds,
         )
 
@@ -148,27 +137,15 @@ class KalshiCorrelationStrategy:
         self.correlation_config = config.get("correlation_strategy", {})
 
         # Strategy parameters
-        self.min_correlation_threshold = self.correlation_config.get(
-            "min_correlation", 0.6
-        )
-        self.max_spread_deviation = self.correlation_config.get(
-            "max_spread_deviation", 2.0
-        )
-        self.min_liquidity_threshold = self.correlation_config.get(
-            "min_liquidity_threshold", 100
-        )
-        self.max_positions_per_pair = self.correlation_config.get(
-            "max_positions_per_pair", 5
-        )
+        self.min_correlation_threshold = self.correlation_config.get("min_correlation", 0.6)
+        self.max_spread_deviation = self.correlation_config.get("max_spread_deviation", 2.0)
+        self.min_liquidity_threshold = self.correlation_config.get("min_liquidity_threshold", 100)
+        self.max_positions_per_pair = self.correlation_config.get("max_positions_per_pair", 5)
 
         # Analysis parameters
-        self.correlation_lookback_periods = self.correlation_config.get(
-            "lookback_periods", 30
-        )
+        self.correlation_lookback_periods = self.correlation_config.get("lookback_periods", 30)
         self.spread_analysis_window = self.correlation_config.get("spread_window", 20)
-        self.update_interval_seconds = self.correlation_config.get(
-            "update_interval", 60
-        )
+        self.update_interval_seconds = self.correlation_config.get("update_interval", 60)
 
         # Market correlation tracking
         self.market_correlations: Dict[str, MarketCorrelation] = {}
@@ -185,9 +162,7 @@ class KalshiCorrelationStrategy:
 
         logger.info("Kalshi Correlation Strategy initialized")
 
-    async def analyze_markets(
-        self, orderbooks: Dict[str, OrderBook]
-    ) -> List[CorrelationOpportunity]:
+    async def analyze_markets(self, orderbooks: Dict[str, OrderBook]) -> List[CorrelationOpportunity]:
         """Analyze markets for correlation-based arbitrage opportunities"""
         try:
             # Update price history
@@ -231,9 +206,7 @@ class KalshiCorrelationStrategy:
                 # Keep only recent history
                 max_history = self.correlation_lookback_periods * 2
                 if len(self.price_history[market_id]) > max_history:
-                    self.price_history[market_id] = self.price_history[market_id][
-                        -max_history:
-                    ]
+                    self.price_history[market_id] = self.price_history[market_id][-max_history:]
 
             except Exception as e:
                 logger.debug(f"Failed to update price history for {market_id}: {e}")
@@ -249,9 +222,7 @@ class KalshiCorrelationStrategy:
                     correlation_key = f"{market_id_1}_{market_id_2}"
 
                     # Determine relationship type
-                    relationship_type = await self._classify_market_relationship(
-                        market_id_1, market_id_2
-                    )
+                    relationship_type = await self._classify_market_relationship(market_id_1, market_id_2)
 
                     # Calculate correlation
                     correlation = await self._calculate_market_correlation(
@@ -262,13 +233,9 @@ class KalshiCorrelationStrategy:
                         self.market_correlations[correlation_key] = correlation
 
                 except Exception as e:
-                    logger.debug(
-                        f"Failed to update correlation for {market_id_1}-{market_id_2}: {e}"
-                    )
+                    logger.debug(f"Failed to update correlation for {market_id_1}-{market_id_2}: {e}")
 
-    async def _classify_market_relationship(
-        self, market_id_1: str, market_id_2: str
-    ) -> MarketRelationType:
+    async def _classify_market_relationship(self, market_id_1: str, market_id_2: str) -> MarketRelationType:
         """Classify the relationship type between two markets"""
         # Extract market IDs and titles
         market_1_base = market_id_1.split("-")[0] if "-" in market_id_1 else market_id_1
@@ -288,9 +255,7 @@ class KalshiCorrelationStrategy:
 
         # Check temporal relationships
         temporal_keywords = {"today", "tomorrow", "week", "month", "quarter", "year"}
-        if any(kw in keywords_1 for kw in temporal_keywords) and any(
-            kw in keywords_2 for kw in temporal_keywords
-        ):
+        if any(kw in keywords_1 for kw in temporal_keywords) and any(kw in keywords_2 for kw in temporal_keywords):
             return MarketRelationType.TEMPORAL
 
         # Default to related event
@@ -323,12 +288,8 @@ class KalshiCorrelationStrategy:
             max_timestamp = min(max(timestamps_1), max(timestamps_2))
 
             # Filter to overlapping period
-            filtered_1 = [
-                p for t, p in history_1 if min_timestamp <= t <= max_timestamp
-            ]
-            filtered_2 = [
-                p for t, p in history_2 if min_timestamp <= t <= max_timestamp
-            ]
+            filtered_1 = [p for t, p in history_1 if min_timestamp <= t <= max_timestamp]
+            filtered_2 = [p for t, p in history_2 if min_timestamp <= t <= max_timestamp]
 
             if len(filtered_1) < 10 or len(filtered_2) < 10:
                 return None
@@ -347,9 +308,7 @@ class KalshiCorrelationStrategy:
             spread = abs(current_prices[0] - current_prices[1])
 
             # Calculate spread statistics
-            historical_spreads = [
-                abs(p1 - p2) for p1, p2 in zip(filtered_1, filtered_2)
-            ]
+            historical_spreads = [abs(p1 - p2) for p1, p2 in zip(filtered_1, filtered_2)]
             spread_mean = np.mean(historical_spreads)
             spread_std = np.std(historical_spreads)
             z_score = (spread - spread_mean) / spread_std if spread_std > 0 else 0
@@ -368,9 +327,7 @@ class KalshiCorrelationStrategy:
             correlation_strength = max(abs(pearson_corr), abs(spearman_corr))
 
             # Determine prediction confidence
-            prediction_confidence = min(
-                1.0, correlation_strength * min(1.0, abs(z_score) / 2.0)
-            )
+            prediction_confidence = min(1.0, correlation_strength * min(1.0, abs(z_score) / 2.0))
 
             # Create correlation object
             correlation = MarketCorrelation(
@@ -395,9 +352,7 @@ class KalshiCorrelationStrategy:
             return correlation
 
         except Exception as e:
-            logger.error(
-                f"Correlation calculation failed for {market_id_1}-{market_id_2}: {e}"
-            )
+            logger.error(f"Correlation calculation failed for {market_id_1}-{market_id_2}: {e}")
             return None
 
     def _get_liquidity_score(self, orderbook: Optional[OrderBook]) -> float:
@@ -449,9 +404,7 @@ class KalshiCorrelationStrategy:
                 logger.debug(f"Failed to find opportunity for {correlation_key}: {e}")
 
         # Rank opportunities by quality
-        opportunities.sort(
-            key=lambda x: x.confidence * x.expected_profit_cents, reverse=True
-        )
+        opportunities.sort(key=lambda x: x.confidence * x.expected_profit_cents, reverse=True)
 
         return opportunities[:10]  # Return top 10 opportunities
 
@@ -471,17 +424,13 @@ class KalshiCorrelationStrategy:
             # Expected profit from convergence to -1 correlation
             ideal_spread = 0.0  # Yes + No should equal 100 cents
             current_spread = correlation.price_spread
-            expected_profit_cents = int(
-                abs(current_spread - ideal_spread) * 0.8
-            )  # Conservative estimate
+            expected_profit_cents = int(abs(current_spread - ideal_spread) * 0.8)  # Conservative estimate
 
             if expected_profit_cents < 10:  # Minimum profit threshold
                 return None
 
             # Calculate position sizes
-            position_size = min(
-                self.max_positions_per_pair, correlation.combined_liquidity / 10
-            )
+            position_size = min(self.max_positions_per_pair, correlation.combined_liquidity / 10)
 
             # Determine direction
             # If Yes price > No price significantly, short Yes, long No
@@ -496,9 +445,7 @@ class KalshiCorrelationStrategy:
                 market_2_position = -position_size  # Short No
 
             # Calculate confidence
-            confidence = min(
-                1.0, abs(correlation.z_score) / 3.0 * correlation.prediction_confidence
-            )
+            confidence = min(1.0, abs(correlation.z_score) / 3.0 * correlation.prediction_confidence)
 
             # Risk score
             risk_score = max(0.0, 1.0 - confidence)
@@ -525,9 +472,7 @@ class KalshiCorrelationStrategy:
             logger.error(f"Direct opposite opportunity detection failed: {e}")
             return None
 
-    async def _find_related_event_opportunity(
-        self, correlation: MarketCorrelation
-    ) -> Optional[CorrelationOpportunity]:
+    async def _find_related_event_opportunity(self, correlation: MarketCorrelation) -> Optional[CorrelationOpportunity]:
         """Find arbitrage opportunity in related events"""
         try:
             # Check correlation strength
@@ -539,9 +484,7 @@ class KalshiCorrelationStrategy:
                 return None
 
             # Expected profit from correlation normalization
-            expected_profit_cents = int(
-                abs(correlation.z_score) * correlation.spread_std * 0.6
-            )
+            expected_profit_cents = int(abs(correlation.z_score) * correlation.spread_std * 0.6)
 
             if expected_profit_cents < 15:
                 return None
@@ -584,8 +527,7 @@ class KalshiCorrelationStrategy:
             # Confidence based on correlation and Z-score
             confidence = min(
                 1.0,
-                correlation.prediction_confidence
-                * min(1.0, abs(correlation.z_score) / 2.5),
+                correlation.prediction_confidence * min(1.0, abs(correlation.z_score) / 2.5),
             )
 
             opportunity = CorrelationOpportunity(
@@ -610,9 +552,7 @@ class KalshiCorrelationStrategy:
             logger.error(f"Related event opportunity detection failed: {e}")
             return None
 
-    async def _find_temporal_opportunity(
-        self, correlation: MarketCorrelation
-    ) -> Optional[CorrelationOpportunity]:
+    async def _find_temporal_opportunity(self, correlation: MarketCorrelation) -> Optional[CorrelationOpportunity]:
         """Find arbitrage opportunity in temporal markets"""
         try:
             # Temporal opportunities require stronger correlations
@@ -624,17 +564,13 @@ class KalshiCorrelationStrategy:
                 return None
 
             # Calculate expected profit
-            expected_profit_cents = int(
-                abs(correlation.z_score) * correlation.spread_std * 0.7
-            )
+            expected_profit_cents = int(abs(correlation.z_score) * correlation.spread_std * 0.7)
 
             if expected_profit_cents < 20:
                 return None
 
             # Smaller position sizes for temporal markets (higher uncertainty)
-            position_size = min(
-                self.max_positions_per_pair * 0.6, correlation.combined_liquidity / 20
-            )
+            position_size = min(self.max_positions_per_pair * 0.6, correlation.combined_liquidity / 20)
 
             # Get latest prices
             latest_price_1 = correlation.price_history_1[-1]
@@ -697,9 +633,7 @@ class KalshiCorrelationStrategy:
                     "min_correlation": float(np.min(correlation_values)),
                     "avg_spread": float(np.mean(spread_values)),
                     "avg_liquidity": float(np.mean(liquidity_values)),
-                    "strong_correlations": len(
-                        [c for c in correlations if c.correlation_strength > 0.8]
-                    ),
+                    "strong_correlations": len([c for c in correlations if c.correlation_strength > 0.8]),
                 }
             else:
                 correlation_stats = {"total_pairs": 0}
@@ -718,9 +652,7 @@ class KalshiCorrelationStrategy:
                 },
                 "correlation_statistics": correlation_stats,
                 "relationship_distribution": relationship_counts,
-                "active_correlations": len(
-                    [c for c in correlations if abs(c.z_score) > 1.0]
-                ),
+                "active_correlations": len([c for c in correlations if abs(c.z_score) > 1.0]),
                 "last_updated": datetime.now().isoformat(),
             }
 

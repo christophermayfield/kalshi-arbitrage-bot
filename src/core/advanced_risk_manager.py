@@ -3,14 +3,15 @@
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Dict, Optional, List, Tuple
 from enum import Enum
+from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger("advanced_risk_manager")
 
 
 class RiskTier(Enum):
     """Risk tiers based on equity curve."""
+
     CONSERVATIVE = "conservative"  # High recent losses
     NORMAL = "normal"  # Stable equity
     AGGRESSIVE = "aggressive"  # Winning streak
@@ -19,6 +20,7 @@ class RiskTier(Enum):
 @dataclass
 class PositionRisk:
     """Risk parameters for a single position."""
+
     market_id: str
     entry_price_cents: int
     quantity: int
@@ -33,6 +35,7 @@ class PositionRisk:
 @dataclass
 class EquityCurve:
     """Track equity curve over time."""
+
     timestamps: List[datetime] = field(default_factory=list)
     balances: List[int] = field(default_factory=list)
     peak_equity: int = 0
@@ -59,8 +62,7 @@ class EquityCurve:
 
         # Last 10 updates
         recent_changes = [
-            self.balances[i] - self.balances[i - 1]
-            for i in range(len(self.balances) - 10, len(self.balances))
+            self.balances[i] - self.balances[i - 1] for i in range(len(self.balances) - 10, len(self.balances))
         ]
 
         avg_change = sum(recent_changes) / len(recent_changes)
@@ -104,10 +106,7 @@ class AdvancedRiskManager:
         self.day_start_time = datetime.now(timezone.utc)
         self.equity_curve = EquityCurve()
 
-        logger.info(
-            f"Advanced risk manager initialized with "
-            f"${initial_balance_cents / 100:.2f} capital"
-        )
+        logger.info(f"Advanced risk manager initialized with ${initial_balance_cents / 100:.2f} capital")
 
     def can_open_position(
         self,
@@ -215,9 +214,7 @@ class AdvancedRiskManager:
 
         # Log position metrics
         logger.info(
-            f"Closed position in {market_id}: "
-            f"Exit=${exit_price_cents / 100:.2f}, "
-            f"PnL=${realized_pnl_cents / 100:.2f}"
+            f"Closed position in {market_id}: Exit=${exit_price_cents / 100:.2f}, PnL=${realized_pnl_cents / 100:.2f}"
         )
 
         del self.positions[market_id]
@@ -251,7 +248,7 @@ class AdvancedRiskManager:
             return True, f"Take profit triggered, gain=${max_gain / 100:.2f}"
 
         # Check 3: Holding period exceeded
-        if hasattr(position, 'open_time'):
+        if hasattr(position, "open_time"):
             elapsed = (datetime.now(timezone.utc) - position.open_time).total_seconds()
             if elapsed > position.holding_period_seconds:
                 return True, f"Holding period ({position.holding_period_seconds}s) exceeded"

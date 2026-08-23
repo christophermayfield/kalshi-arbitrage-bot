@@ -1,11 +1,11 @@
 import asyncio
 import uuid
-from typing import Optional, Dict
-from dataclasses import dataclass
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Dict, Optional
 
-from src.utils.redis_client import RedisClient
 from src.utils.logging_utils import get_logger
+from src.utils.redis_client import RedisClient
 
 logger = get_logger("distributed_lock")
 
@@ -25,7 +25,7 @@ class DistributedLock:
         redis_client: RedisClient,
         lock_name: str,
         lock_id: Optional[str] = None,
-        config: Optional[LockConfig] = None
+        config: Optional[LockConfig] = None,
     ):
         self.redis = redis_client
         self.lock_name = lock_name
@@ -39,10 +39,7 @@ class DistributedLock:
 
         for attempt in range(self.config.max_retries):
             acquired = await self.redis._client.set(
-                lock_key,
-                self.lock_id,
-                nx=True,
-                ex=int(self.config.timeout_seconds)
+                lock_key, self.lock_id, nx=True, ex=int(self.config.timeout_seconds)
             )
 
             if acquired:
@@ -78,11 +75,7 @@ class DistributedLock:
         """
 
         try:
-            result = await self.redis._client.eval(
-                script,
-                keys=[lock_key],
-                args=[self.lock_id]
-            )
+            result = await self.redis._client.eval(script, keys=[lock_key], args=[self.lock_id])
             success = result == 1
             if success:
                 self._held = False
@@ -108,11 +101,7 @@ class DistributedLock:
         """
 
         try:
-            result = await self.redis._client.eval(
-                script,
-                keys=[lock_key],
-                args=[self.lock_id, int(timeout)]
-            )
+            result = await self.redis._client.eval(script, keys=[lock_key], args=[self.lock_id, int(timeout)])
             return result == 1
         except Exception as e:
             logger.error(f"Failed to extend lock: {e}")
@@ -156,11 +145,7 @@ class LockManager:
         self.redis = redis_client
         self._active_locks: Dict[str, DistributedLock] = {}
 
-    def acquire_lock(
-        self,
-        lock_name: str,
-        config: Optional[LockConfig] = None
-    ) -> DistributedLock:
+    def acquire_lock(self, lock_name: str, config: Optional[LockConfig] = None) -> DistributedLock:
         lock = DistributedLock(self.redis, lock_name, config=config)
         self._active_locks[lock_name] = lock
         return lock
@@ -182,12 +167,7 @@ class LockAcquisitionError(Exception):
 
 
 async def with_lock(
-    redis_client: RedisClient,
-    lock_name: str,
-    func,
-    *args,
-    config: Optional[LockConfig] = None,
-    **kwargs
+    redis_client: RedisClient, lock_name: str, func, *args, config: Optional[LockConfig] = None, **kwargs
 ):
     lock = DistributedLock(redis_client, lock_name, config=config)
     async with lock.context():

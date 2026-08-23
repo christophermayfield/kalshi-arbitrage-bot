@@ -1,15 +1,15 @@
 """Strategy versioning and rollback system for arbitrage bot."""
 
-from typing import Dict, List, Optional, Any, Tuple
-from datetime import datetime, timedelta, timezone
-from dataclasses import dataclass, asdict
-from enum import Enum
-import json
 import hashlib
-import shutil
-import pathlib
+import json
 import logging
+import pathlib
+import shutil
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
+from enum import Enum
 from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 from src.utils.config import Config
 from src.utils.logging_utils import get_logger
@@ -82,8 +82,7 @@ class StrategyVersionManager:
                 with open(self.versions_db_path, "r") as f:
                     data = json.load(f)
                     self.versions = {
-                        version_id: self._dict_to_version(version_data)
-                        for version_id, version_data in data.items()
+                        version_id: self._dict_to_version(version_data) for version_id, version_data in data.items()
                     }
             except Exception as e:
                 logger.error(f"Failed to load versions database: {e}")
@@ -106,10 +105,7 @@ class StrategyVersionManager:
     def _save_versions(self):
         """Save version database to disk."""
         try:
-            data = {
-                version_id: self._version_to_dict(version)
-                for version_id, version in self.versions.items()
-            }
+            data = {version_id: self._version_to_dict(version) for version_id, version in self.versions.items()}
             with open(self.versions_db_path, "w") as f:
                 json.dump(data, f, indent=2, default=str)
         except Exception as e:
@@ -189,22 +185,16 @@ class StrategyVersionManager:
             logger.error(f"Failed to create version: {e}")
             raise
 
-    def _generate_version_number(
-        self, strategy_name: str, version_type: VersionType
-    ) -> str:
+    def _generate_version_number(self, strategy_name: str, version_type: VersionType) -> str:
         """Generate next version number for strategy."""
         # Get existing versions for this strategy
-        existing_versions = [
-            v for v in self.versions.values() if v.strategy_name == strategy_name
-        ]
+        existing_versions = [v for v in self.versions.values() if v.strategy_name == strategy_name]
 
         if not existing_versions:
             return "1.0.0"
 
         # Sort versions by semantic version
-        latest_version = max(
-            existing_versions, key=lambda v: tuple(map(int, v.version.split(".")))
-        )
+        latest_version = max(existing_versions, key=lambda v: tuple(map(int, v.version.split("."))))
         major, minor, patch = map(int, latest_version.version.split("."))
 
         # Increment based on version type
@@ -287,9 +277,7 @@ class StrategyVersionManager:
 
             # Validate promotion path
             if not self._validate_promotion(version.status, target_status):
-                logger.error(
-                    f"Invalid promotion from {version.status} to {target_status}"
-                )
+                logger.error(f"Invalid promotion from {version.status} to {target_status}")
                 return False
 
             # Update status
@@ -311,9 +299,7 @@ class StrategyVersionManager:
             logger.error(f"Failed to promote version {version_id}: {e}")
             return False
 
-    def _validate_promotion(
-        self, current_status: VersionStatus, target_status: VersionStatus
-    ) -> bool:
+    def _validate_promotion(self, current_status: VersionStatus, target_status: VersionStatus) -> bool:
         """Validate if promotion is allowed."""
         valid_transitions = {
             VersionStatus.DRAFT: [VersionStatus.TESTING, VersionStatus.DEPRECATED],
@@ -333,9 +319,7 @@ class StrategyVersionManager:
 
         return target_status in valid_transitions.get(current_status, [])
 
-    def rollback_strategy(
-        self, strategy_name: str, target_version: Optional[str] = None
-    ) -> bool:
+    def rollback_strategy(self, strategy_name: str, target_version: Optional[str] = None) -> bool:
         """Rollback strategy to previous version."""
         try:
             # Get current active version
@@ -351,11 +335,9 @@ class StrategyVersionManager:
                     return False
             else:
                 # Find previous version
-                target_version = self._find_previous_version(
-                    strategy_name, current_version_id
-                )
+                target_version = self._find_previous_version(strategy_name, current_version_id)
                 if not target_version:
-                    logger.error(f"No previous version found for rollback")
+                    logger.error("No previous version found for rollback")
                     return False
 
             # Update versions
@@ -373,18 +355,14 @@ class StrategyVersionManager:
             self._save_versions()
             self._save_active_versions()
 
-            logger.info(
-                f"Rolled back {strategy_name} from {current_version_id} to {target_version}"
-            )
+            logger.info(f"Rolled back {strategy_name} from {current_version_id} to {target_version}")
             return True
 
         except Exception as e:
             logger.error(f"Failed to rollback strategy {strategy_name}: {e}")
             return False
 
-    def _find_previous_version(
-        self, strategy_name: str, current_version_id: str
-    ) -> Optional[str]:
+    def _find_previous_version(self, strategy_name: str, current_version_id: str) -> Optional[str]:
         """Find previous version for rollback."""
         strategy_versions = [
             (v_id, v)
@@ -396,18 +374,12 @@ class StrategyVersionManager:
             return None
 
         # Sort by version number and return the previous one
-        strategy_versions.sort(
-            key=lambda x: tuple(map(int, x[1].version.split("."))), reverse=True
-        )
+        strategy_versions.sort(key=lambda x: tuple(map(int, x[1].version.split("."))), reverse=True)
         return strategy_versions[0][0]
 
     def get_version_history(self, strategy_name: str) -> List[StrategyVersion]:
         """Get version history for a strategy."""
-        return [
-            version
-            for version in self.versions.values()
-            if version.strategy_name == strategy_name
-        ]
+        return [version for version in self.versions.values() if version.strategy_name == strategy_name]
 
     def get_active_version(self, strategy_name: str) -> Optional[StrategyVersion]:
         """Get currently active version for a strategy."""
@@ -416,9 +388,7 @@ class StrategyVersionManager:
             return self.versions[version_id]
         return None
 
-    def list_versions(
-        self, status: Optional[VersionStatus] = None
-    ) -> List[StrategyVersion]:
+    def list_versions(self, status: Optional[VersionStatus] = None) -> List[StrategyVersion]:
         """List all versions, optionally filtered by status."""
         versions = list(self.versions.values())
         if status:
@@ -449,12 +419,8 @@ class StrategyVersionManager:
                 },
                 "differences": {
                     "config_changes": self._compare_configs(v1.config, v2.config),
-                    "performance_diff": self._compare_performance(
-                        v1.performance_metrics, v2.performance_metrics
-                    ),
-                    "dependency_changes": self._compare_dependencies(
-                        v1.dependencies, v2.dependencies
-                    ),
+                    "performance_diff": self._compare_performance(v1.performance_metrics, v2.performance_metrics),
+                    "dependency_changes": self._compare_dependencies(v1.dependencies, v2.dependencies),
                 },
             }
 
@@ -464,9 +430,7 @@ class StrategyVersionManager:
             logger.error(f"Failed to compare versions: {e}")
             raise
 
-    def _compare_configs(
-        self, config1: Dict[str, Any], config2: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    def _compare_configs(self, config1: Dict[str, Any], config2: Dict[str, Any]) -> Dict[str, Any]:
         """Compare configuration differences."""
         changes = {}
 
@@ -481,9 +445,7 @@ class StrategyVersionManager:
 
         return changes
 
-    def _compare_performance(
-        self, perf1: Dict[str, float], perf2: Dict[str, float]
-    ) -> Dict[str, Dict[str, float]]:
+    def _compare_performance(self, perf1: Dict[str, float], perf2: Dict[str, float]) -> Dict[str, Dict[str, float]]:
         """Compare performance metrics."""
         differences = {}
 
@@ -503,9 +465,7 @@ class StrategyVersionManager:
 
         return differences
 
-    def _compare_dependencies(
-        self, deps1: Dict[str, str], deps2: Dict[str, str]
-    ) -> Dict[str, Dict[str, str]]:
+    def _compare_dependencies(self, deps1: Dict[str, str], deps2: Dict[str, str]) -> Dict[str, Dict[str, str]]:
         """Compare dependencies."""
         changes = {}
 
@@ -532,9 +492,7 @@ class StrategyVersionManager:
             # Check if version can be deleted
             if not force:
                 if version.status in [VersionStatus.ACTIVE, VersionStatus.ROLLED_BACK]:
-                    logger.error(
-                        f"Cannot delete active/rolled back version {version_id}"
-                    )
+                    logger.error(f"Cannot delete active/rolled back version {version_id}")
                     return False
 
                 # Check if it's parent of any active version
@@ -574,9 +532,7 @@ class StrategyVersionManager:
     def cleanup_old_versions(self, strategy_name: str, keep_count: int = 10) -> int:
         """Clean up old versions, keeping only the most recent ones."""
         try:
-            versions = [
-                v for v in self.versions.values() if v.strategy_name == strategy_name
-            ]
+            versions = [v for v in self.versions.values() if v.strategy_name == strategy_name]
 
             # Sort by creation date (newest first)
             versions.sort(key=lambda v: v.created_at, reverse=True)

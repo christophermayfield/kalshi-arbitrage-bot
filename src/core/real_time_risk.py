@@ -5,12 +5,13 @@ Enhanced with dynamic position limits and comprehensive risk controls
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, Set, Any
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Set, Tuple
+
 import numpy as np
-from collections import defaultdict, deque
 import redis.asyncio as redis
 
 from ..utils.performance_cache import PerformanceCache
@@ -77,9 +78,7 @@ class PositionLimit:
         self.volatility_adjustment = volatility_factor
         self.correlation_adjustment = correlation_factor
         self.portfolio_adjustment = portfolio_factor
-        self.effective_limit = (
-            self.base_limit * volatility_factor * correlation_factor * portfolio_factor
-        )
+        self.effective_limit = self.base_limit * volatility_factor * correlation_factor * portfolio_factor
         self.last_updated = datetime.now()
         return self.effective_limit
 
@@ -150,9 +149,7 @@ class RealTimeRiskManager:
 
         # Position tracking
         self.active_positions: Dict[str, float] = defaultdict(float)
-        self.position_history: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=1000)
-        )
+        self.position_history: Dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
         self.pnl_history: deque = deque(maxlen=1000)
 
         # Risk calculation intervals
@@ -168,16 +165,12 @@ class RealTimeRiskManager:
             # Initialize position limits from config
             base_limits = self.risk_limits.get("base_position_limits", {})
             for symbol, limit in base_limits.items():
-                self.position_limits[symbol] = PositionLimit(
-                    symbol=symbol, base_limit=limit
-                )
+                self.position_limits[symbol] = PositionLimit(symbol=symbol, base_limit=limit)
 
             # Load existing risk data from cache
             await self._load_risk_state()
 
-            logger.info(
-                f"Risk Manager initialized with {len(self.position_limits)} position limits"
-            )
+            logger.info(f"Risk Manager initialized with {len(self.position_limits)} position limits")
 
         except Exception as e:
             logger.error(f"Risk Manager initialization failed: {e}")
@@ -224,18 +217,14 @@ class RealTimeRiskManager:
             portfolio_exposure = await self._calculate_portfolio_exposure()
             new_exposure = portfolio_exposure + (new_position_size * price)
 
-            if (
-                new_exposure
-                > self.thresholds["max_portfolio_exposure"] * portfolio_value
-            ):
+            if new_exposure > self.thresholds["max_portfolio_exposure"] * portfolio_value:
                 alerts.append(
                     RiskAlert(
                         risk_type=RiskType.PORTFOLIO_EXPOSURE,
                         level=RiskLevel.HIGH,
                         message=f"Portfolio exposure {new_exposure:.2f} exceeds limit {self.thresholds['max_portfolio_exposure'] * portfolio_value:.2f}",
                         current_value=new_exposure,
-                        threshold=self.thresholds["max_portfolio_exposure"]
-                        * portfolio_value,
+                        threshold=self.thresholds["max_portfolio_exposure"] * portfolio_value,
                         timestamp=datetime.now(),
                     )
                 )
@@ -259,9 +248,7 @@ class RealTimeRiskManager:
 
             # Check correlation risk
             if new_position_size != 0:
-                correlation_alerts = await self._check_correlation_risk(
-                    symbol, new_position_size
-                )
+                correlation_alerts = await self._check_correlation_risk(symbol, new_position_size)
                 alerts.extend(correlation_alerts)
 
             # Store alerts
@@ -284,9 +271,7 @@ class RealTimeRiskManager:
                 )
             ]
 
-    async def update_position(
-        self, symbol: str, size_change: float, price: float
-    ) -> None:
+    async def update_position(self, symbol: str, size_change: float, price: float) -> None:
         """Update position tracking"""
         try:
             old_size = self.active_positions[symbol]
@@ -327,9 +312,7 @@ class RealTimeRiskManager:
                 ttl=60,
             )
 
-            logger.debug(
-                f"Updated position {symbol}: {old_size} -> {self.active_positions[symbol]}"
-            )
+            logger.debug(f"Updated position {symbol}: {old_size} -> {self.active_positions[symbol]}")
 
         except Exception as e:
             logger.error(f"Position update failed for {symbol}: {e}")
@@ -391,9 +374,7 @@ class RealTimeRiskManager:
         if symbol not in self.position_limits:
             # Create default limit based on portfolio value and risk parameters
             base_limit = self.risk_limits.get("default_position_limit", 1000.0)
-            self.position_limits[symbol] = PositionLimit(
-                symbol=symbol, base_limit=base_limit
-            )
+            self.position_limits[symbol] = PositionLimit(symbol=symbol, base_limit=base_limit)
 
         position_limit = self.position_limits[symbol]
 
@@ -402,9 +383,7 @@ class RealTimeRiskManager:
         correlation_factor = await self._calculate_correlation_adjustment(symbol)
         portfolio_factor = await self._calculate_portfolio_adjustment()
 
-        position_limit.calculate_effective_limit(
-            volatility_factor, correlation_factor, portfolio_factor
-        )
+        position_limit.calculate_effective_limit(volatility_factor, correlation_factor, portfolio_factor)
 
         return position_limit
 
@@ -427,9 +406,7 @@ class RealTimeRiskManager:
 
                     await self.cache.set(cache_key, str(volatility), ttl=300)
                 else:
-                    volatility = self.thresholds[
-                        "max_volatility"
-                    ]  # Default high volatility
+                    volatility = self.thresholds["max_volatility"]  # Default high volatility
 
             # Convert to adjustment factor (lower volatility = higher limit)
             if volatility <= self.thresholds["max_volatility"]:
@@ -478,17 +455,11 @@ class RealTimeRiskManager:
         try:
             # Base on current drawdown and market stress
             drawdown_factor = 1.0
-            if (
-                self.portfolio_risk.current_drawdown
-                > self.thresholds["max_drawdown"] * 0.5
-            ):
+            if self.portfolio_risk.current_drawdown > self.thresholds["max_drawdown"] * 0.5:
                 drawdown_factor = 0.8
 
             stress_factor = 1.0
-            if (
-                self.market_conditions.market_stress_score
-                > self.thresholds["stress_threshold"] * 0.7
-            ):
+            if self.market_conditions.market_stress_score > self.thresholds["stress_threshold"] * 0.7:
                 stress_factor = 0.7
 
             return min(drawdown_factor, stress_factor)
@@ -539,9 +510,7 @@ class RealTimeRiskManager:
             logger.error(f"Concentration calculation failed: {e}")
             return {}
 
-    async def _check_correlation_risk(
-        self, symbol: str, new_position: float
-    ) -> List[RiskAlert]:
+    async def _check_correlation_risk(self, symbol: str, new_position: float) -> List[RiskAlert]:
         """Check correlation risk with existing positions"""
         alerts = []
 
@@ -552,10 +521,7 @@ class RealTimeRiskManager:
 
                     if abs(correlation) > self.thresholds["max_correlation"]:
                         # Check if new position would increase exposure
-                        if (
-                            np.sign(new_position) == np.sign(existing_position)
-                            and correlation > 0
-                        ):
+                        if np.sign(new_position) == np.sign(existing_position) and correlation > 0:
                             alerts.append(
                                 RiskAlert(
                                     risk_type=RiskType.CORRELATION,
@@ -650,9 +616,7 @@ class RealTimeRiskManager:
 
                 # Market stress score (0-1)
                 if volatility > 0:
-                    self.market_conditions.market_stress_score = min(
-                        1.0, volatility / 0.1
-                    )
+                    self.market_conditions.market_stress_score = min(1.0, volatility / 0.1)
 
             self.market_conditions.timestamp = datetime.now()
 
@@ -665,17 +629,14 @@ class RealTimeRiskManager:
             scores = {}
 
             # Position risk score
-            position_violations = len(
-                [a for a in self.active_alerts if a.risk_type == RiskType.POSITION_SIZE]
-            )
+            position_violations = len([a for a in self.active_alerts if a.risk_type == RiskType.POSITION_SIZE])
             scores["position_risk"] = min(1.0, position_violations / 3.0)
 
             # Portfolio risk score
             if self.portfolio_risk.max_drawdown > 0:
                 scores["portfolio_risk"] = min(
                     1.0,
-                    self.portfolio_risk.current_drawdown
-                    / self.thresholds["max_drawdown"],
+                    self.portfolio_risk.current_drawdown / self.thresholds["max_drawdown"],
                 )
             else:
                 scores["portfolio_risk"] = 0.0
@@ -721,9 +682,7 @@ class RealTimeRiskManager:
                 RiskLevel.EMERGENCY: logging.CRITICAL,
             }.get(alert.level, logging.WARNING)
 
-            logger.log(
-                log_level, f"Risk Alert [{alert.level.value.upper()}] {alert.message}"
-            )
+            logger.log(log_level, f"Risk Alert [{alert.level.value.upper()}] {alert.message}")
 
         except Exception as e:
             logger.error(f"Alert storage failed: {e}")

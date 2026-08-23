@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 @dataclass
 class BacktestConfig:
     """Configuration for backtesting."""
+
     initial_balance_cents: int = 100000
     max_position_contracts: int = 1000
     max_order_value_cents: int = 10000
@@ -23,6 +24,7 @@ class BacktestConfig:
 @dataclass
 class BacktestTrade:
     """Represents a single trade in the backtest."""
+
     timestamp: str
     market_id: str
     side: str
@@ -35,6 +37,7 @@ class BacktestTrade:
 @dataclass
 class BacktestStats:
     """Statistics from a backtest run."""
+
     total_trades: int = 0
     winning_trades: int = 0
     losing_trades: int = 0
@@ -53,6 +56,7 @@ class BacktestStats:
 @dataclass
 class BacktestResult:
     """Result of a backtest run."""
+
     config: BacktestConfig
     stats: BacktestStats
     market_data: List[Dict[str, Any]]
@@ -73,9 +77,7 @@ class Backtester:
         self.peak_balance = self.balance_cents
 
     def run(
-        self,
-        market_data: List[Dict[str, Any]],
-        opportunities: Optional[List[Dict[str, Any]]] = None
+        self, market_data: List[Dict[str, Any]], opportunities: Optional[List[Dict[str, Any]]] = None
     ) -> BacktestResult:
         """Run backtest on market data.
 
@@ -106,39 +108,34 @@ class Backtester:
             market_data=market_data,
             start_time=start_time,
             end_time=end_time,
-            duration_seconds=duration
+            duration_seconds=duration,
         )
 
     def _process_snapshot(self, snapshot: Dict[str, Any]) -> None:
         """Process a single market snapshot."""
-        market_id = snapshot.get('market_id', 'unknown')
-        orderbook = snapshot.get('orderbook', {})
+        market_id = snapshot.get("market_id", "unknown")
+        orderbook = snapshot.get("orderbook", {})
 
-        bids = orderbook.get('bids', [])[:5]
-        asks = orderbook.get('asks', [])[:5]
+        bids = orderbook.get("bids", [])[:5]
+        asks = orderbook.get("asks", [])[:5]
 
         if not bids or not asks:
             return
 
-        best_bid = bids[0].get('price', 0)
-        best_ask = asks[0].get('price', 0)
+        best_bid = bids[0].get("price", 0)
+        best_ask = asks[0].get("price", 0)
 
         spread_percent = (best_ask - best_bid) / best_ask * 100 if best_ask > 0 else 0
 
         if spread_percent < self.config.max_spread_percent:
             self._execute_trades(market_id, bids, asks)
 
-    def _execute_trades(
-        self,
-        market_id: str,
-        bids: List[Dict],
-        asks: List[Dict]
-    ) -> None:
+    def _execute_trades(self, market_id: str, bids: List[Dict], asks: List[Dict]) -> None:
         """Execute simulated trades based on arbitrage opportunities."""
         for level in asks[:3]:
-            if self.balance_cents >= level.get('price', 0) * level.get('count', 0):
-                price = level.get('price', 0)
-                count = min(level.get('count', 1), self.config.max_position_contracts)
+            if self.balance_cents >= level.get("price", 0) * level.get("count", 0):
+                price = level.get("price", 0)
+                count = min(level.get("count", 1), self.config.max_position_contracts)
                 fee = int(price * count * self.config.fee_percent / 100)
                 total = price * count + fee
 
@@ -146,11 +143,11 @@ class Backtester:
                     trade = BacktestTrade(
                         timestamp=datetime.now(timezone.utc).isoformat(),
                         market_id=market_id,
-                        side='buy',
+                        side="buy",
                         price=price,
                         count=count,
                         total_cents=total,
-                        fee_cents=fee
+                        fee_cents=fee,
                     )
                     self.trades.append(trade)
                     self.balance_cents -= total
@@ -169,7 +166,7 @@ class Backtester:
         losses = []
 
         for trade in self.trades:
-            if trade.side == 'buy':
+            if trade.side == "buy":
                 current_positions = self.positions.get(trade.market_id, 0)
                 if current_positions > 0:
                     sell_price = trade.price + int(trade.price * 0.01)
@@ -196,13 +193,13 @@ class Backtester:
 
         trades_data = [
             {
-                'timestamp': t.timestamp,
-                'market_id': t.market_id,
-                'side': t.side,
-                'price': t.price,
-                'count': t.count,
-                'total_cents': t.total_cents,
-                'fee_cents': t.fee_cents
+                "timestamp": t.timestamp,
+                "market_id": t.market_id,
+                "side": t.side,
+                "price": t.price,
+                "count": t.count,
+                "total_cents": t.total_cents,
+                "fee_cents": t.fee_cents,
             }
             for t in self.trades
         ]
@@ -218,5 +215,5 @@ class Backtester:
             avg_win_cents=int(avg_win),
             avg_loss_cents=int(avg_loss),
             profit_factor=profit_factor,
-            trades=trades_data
+            trades=trades_data,
         )

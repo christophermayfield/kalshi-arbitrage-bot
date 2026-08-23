@@ -311,8 +311,8 @@ If **Profitable (Win Rate > 55%)**:
 
 ## 💾 Important Files
 
-- `config.yaml` - All settings (sandbox-configured)
-- `src/main_production.py` - Entry point (includes all hardening)
+- `config.yaml` - All settings (copy from `config.yaml.example`, never commit credentials)
+- `src/main.py` - Canonical entry point (includes production hardening)
 - `data/arbitrage.db` - Tracks all trades (SQLite)
 - `.github/workflows/ci-cd.yml` - Automated tests in GitHub
 

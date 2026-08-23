@@ -6,19 +6,20 @@ Professional-grade monitoring with real-time updates and alerts
 import asyncio
 import json
 import logging
-from typing import Dict, List, Optional, Tuple, Any, Set
-from dataclasses import dataclass, field, asdict
+from collections import defaultdict, deque
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Set, Tuple
+
 import numpy as np
-from collections import defaultdict, deque
 import redis.asyncio as redis
 
-from .real_time_risk import RealTimeRiskManager, RiskLevel, RiskType
-from .position_sizing_enhanced import DynamicPositionSizer
-from .circuit_breaker_enhanced import EnhancedCircuitBreaker
-from .stop_loss_manager import AutomatedStopManager
 from ..utils.performance_cache import PerformanceCache
+from .circuit_breaker_enhanced import EnhancedCircuitBreaker
+from .position_sizing_enhanced import DynamicPositionSizer
+from .real_time_risk import RealTimeRiskManager, RiskLevel, RiskType
+from .stop_loss_manager import AutomatedStopManager
 
 logger = logging.getLogger(__name__)
 
@@ -75,9 +76,7 @@ class DashboardWidget:
     title: str
     metrics: List[str]
     config: Dict[str, Any] = field(default_factory=dict)
-    position: Dict[str, int] = field(
-        default_factory=lambda: {"x": 0, "y": 0, "w": 6, "h": 4}
-    )
+    position: Dict[str, int] = field(default_factory=lambda: {"x": 0, "y": 0, "w": 6, "h": 4})
     refresh_interval: int = 5  # seconds
 
 
@@ -119,9 +118,7 @@ class RealTimeRiskDashboard:
         # Dashboard configuration
         self.dashboard_config = config.get("dashboard", {})
         self.refresh_interval = self.dashboard_config.get("refresh_interval", 5)
-        self.history_retention = self.dashboard_config.get(
-            "history_retention", 3600
-        )  # 1 hour
+        self.history_retention = self.dashboard_config.get("history_retention", 3600)  # 1 hour
 
         # Metrics storage
         self.metrics: Dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
@@ -171,9 +168,7 @@ class RealTimeRiskDashboard:
             "Current drawdown percentage",
             unit="%",
         )
-        self.metric_definitions["var_95"] = MetricDefinition(
-            "var_95", MetricType.GAUGE, "Value at Risk 95%", unit="$"
-        )
+        self.metric_definitions["var_95"] = MetricDefinition("var_95", MetricType.GAUGE, "Value at Risk 95%", unit="$")
 
         # Position metrics
         self.metric_definitions["active_positions"] = MetricDefinition(
@@ -417,18 +412,10 @@ class RealTimeRiskDashboard:
                 risk_scores = risk_metrics.get("risk_scores", {})
 
                 # Store portfolio metrics
-                self.metrics["portfolio_value"].append(
-                    (timestamp, portfolio_risk.get("total_value", 0))
-                )
-                self.metrics["total_exposure"].append(
-                    (timestamp, portfolio_risk.get("total_exposure", 0))
-                )
-                self.metrics["current_drawdown"].append(
-                    (timestamp, portfolio_risk.get("current_drawdown", 0))
-                )
-                self.metrics["var_95"].append(
-                    (timestamp, portfolio_risk.get("var_95", 0))
-                )
+                self.metrics["portfolio_value"].append((timestamp, portfolio_risk.get("total_value", 0)))
+                self.metrics["total_exposure"].append((timestamp, portfolio_risk.get("total_exposure", 0)))
+                self.metrics["current_drawdown"].append((timestamp, portfolio_risk.get("current_drawdown", 0)))
+                self.metrics["var_95"].append((timestamp, portfolio_risk.get("var_95", 0)))
 
                 # Store risk scores
                 for score_name, score_value in risk_scores.items():
@@ -445,67 +432,36 @@ class RealTimeRiskDashboard:
                 self.metrics["active_positions"].append(
                     (
                         timestamp,
-                        len(
-                            [
-                                p
-                                for p in self.risk_manager.active_positions.values()
-                                if p != 0
-                            ]
-                        ),
+                        len([p for p in self.risk_manager.active_positions.values() if p != 0]),
                     )
                 )
                 self.metrics["position_risk_score"].append(
                     (
                         timestamp,
-                        np.mean(
-                            [
-                                d.risk_score
-                                for d in self.position_sizer.sizing_history[-10:]
-                            ]
-                        ),
+                        np.mean([d.risk_score for d in self.position_sizer.sizing_history[-10:]]),
                     )
                     if self.position_sizer.sizing_history
                     else 0
                 )
-                self.metrics["hit_rate"].append(
-                    (timestamp, performance_metrics.get("hit_rate", 0))
-                )
-                self.metrics["realized_pnl"].append(
-                    (timestamp, performance_metrics.get("total_pnl", 0))
-                )
+                self.metrics["hit_rate"].append((timestamp, performance_metrics.get("hit_rate", 0)))
+                self.metrics["realized_pnl"].append((timestamp, performance_metrics.get("total_pnl", 0)))
 
             # Collect stop manager metrics
             positions_status = await self.stop_manager.get_positions_status()
 
             if positions_status:
-                self.metrics["unrealized_pnl"].append(
-                    (timestamp, positions_status.get("total_unrealized_pnl", 0))
-                )
-                self.metrics["realized_pnl"].append(
-                    (timestamp, positions_status.get("total_realized_pnl", 0))
-                )
+                self.metrics["unrealized_pnl"].append((timestamp, positions_status.get("total_unrealized_pnl", 0)))
+                self.metrics["realized_pnl"].append((timestamp, positions_status.get("total_realized_pnl", 0)))
                 self.metrics["stop_loss_triggers"].append(
                     (
                         timestamp,
-                        len(
-                            [
-                                e
-                                for e in self.stop_manager.execution_history
-                                if "stop_loss" in e.get("reason", "")
-                            ]
-                        ),
+                        len([e for e in self.stop_manager.execution_history if "stop_loss" in e.get("reason", "")]),
                     )
                 )
                 self.metrics["take_profit_triggers"].append(
                     (
                         timestamp,
-                        len(
-                            [
-                                e
-                                for e in self.stop_manager.execution_history
-                                if "take_profit" in e.get("reason", "")
-                            ]
-                        ),
+                        len([e for e in self.stop_manager.execution_history if "take_profit" in e.get("reason", "")]),
                     )
                 )
 
@@ -513,15 +469,11 @@ class RealTimeRiskDashboard:
             breaker_status = await self.circuit_breaker.get_status()
 
             if breaker_status:
-                state_value = {"closed": 0, "half_open": 1, "open": 2}.get(
-                    breaker_status.get("state", "closed"), 0
-                )
+                state_value = {"closed": 0, "half_open": 1, "open": 2}.get(breaker_status.get("state", "closed"), 0)
                 self.metrics["circuit_breaker_state"].append((timestamp, state_value))
 
                 metrics_data = breaker_status.get("metrics", {})
-                self.metrics["risk_alerts"].append(
-                    (timestamp, metrics_data.get("total_triggers", 0))
-                )
+                self.metrics["risk_alerts"].append((timestamp, metrics_data.get("total_triggers", 0)))
 
             # Collect system metrics
             await self._collect_system_metrics(timestamp)
@@ -581,9 +533,7 @@ class RealTimeRiskDashboard:
 
             # Get circuit breaker state
             circuit_state = self._get_latest_metric("circuit_breaker_state", 0)
-            circuit_state_name = {0: "closed", 1: "half_open", 2: "open"}.get(
-                circuit_state, "unknown"
-            )
+            circuit_state_name = {0: "closed", 1: "half_open", 2: "open"}.get(circuit_state, "unknown")
 
             # Get total alerts
             total_alerts = len(self.active_alerts)
@@ -634,9 +584,7 @@ class RealTimeRiskDashboard:
                     continue
 
                 # Check alert condition
-                triggered = self._evaluate_condition(
-                    metric_value, alert_def.condition, alert_def.threshold
-                )
+                triggered = self._evaluate_condition(metric_value, alert_def.condition, alert_def.threshold)
 
                 if triggered:
                     if alert_id not in self.active_alerts:
@@ -647,12 +595,8 @@ class RealTimeRiskDashboard:
                         alert_start = self.alert_escalations.get(alert_id, current_time)
                         duration = (current_time - alert_start).total_seconds()
 
-                        if (
-                            duration > alert_def.duration * 2
-                        ):  # Escalate after 2x duration
-                            await self._escalate_alert(
-                                alert_id, alert_def, metric_value
-                            )
+                        if duration > alert_def.duration * 2:  # Escalate after 2x duration
+                            await self._escalate_alert(alert_id, alert_def, metric_value)
                 else:
                     # Clear alert if it exists
                     if alert_id in self.active_alerts:
@@ -661,9 +605,7 @@ class RealTimeRiskDashboard:
         except Exception as e:
             logger.error(f"Alert condition checking failed: {e}")
 
-    def _evaluate_condition(
-        self, value: float, condition: str, threshold: float
-    ) -> bool:
+    def _evaluate_condition(self, value: float, condition: str, threshold: float) -> bool:
         """Evaluate alert condition"""
         try:
             if condition == "greater_than":
@@ -680,9 +622,7 @@ class RealTimeRiskDashboard:
         except Exception:
             return False
 
-    async def _trigger_alert(
-        self, alert_id: str, alert_def: AlertDefinition, metric_value: float
-    ) -> None:
+    async def _trigger_alert(self, alert_id: str, alert_def: AlertDefinition, metric_value: float) -> None:
         """Trigger a new alert"""
         try:
             alert_data = {
@@ -703,9 +643,7 @@ class RealTimeRiskDashboard:
             self.alert_history.append(alert_data)
 
             # Log alert
-            logger.warning(
-                f"ALERT TRIGGERED: {alert_def.name} - {alert_def.description}"
-            )
+            logger.warning(f"ALERT TRIGGERED: {alert_def.name} - {alert_def.description}")
 
             # Send to WebSocket clients
             await self._broadcast_alert(alert_data)
@@ -720,9 +658,7 @@ class RealTimeRiskDashboard:
         except Exception as e:
             logger.error(f"Alert triggering failed for {alert_id}: {e}")
 
-    async def _escalate_alert(
-        self, alert_id: str, alert_def: AlertDefinition, metric_value: float
-    ) -> None:
+    async def _escalate_alert(self, alert_id: str, alert_def: AlertDefinition, metric_value: float) -> None:
         """Escalate an existing alert"""
         try:
             if alert_id in self.active_alerts:
@@ -871,9 +807,7 @@ class RealTimeRiskDashboard:
             )
 
             # Cache active alerts
-            await self.cache.set(
-                "dashboard_alerts", list(self.active_alerts.values()), ttl=60
-            )
+            await self.cache.set("dashboard_alerts", list(self.active_alerts.values()), ttl=60)
 
             # Cache latest snapshot
             latest_snapshot = self._prepare_latest_snapshot()
@@ -887,10 +821,7 @@ class RealTimeRiskDashboard:
         """Get complete dashboard data"""
         try:
             return {
-                "widgets": {
-                    widget_id: asdict(widget)
-                    for widget_id, widget in self.widgets.items()
-                },
+                "widgets": {widget_id: asdict(widget) for widget_id, widget in self.widgets.items()},
                 "metrics": self._prepare_metrics_data(),
                 "alerts": list(self.active_alerts.values()),
                 "snapshot": self._prepare_latest_snapshot(),
@@ -905,9 +836,7 @@ class RealTimeRiskDashboard:
             logger.error(f"Dashboard data retrieval failed: {e}")
             return {}
 
-    async def get_metrics_history(
-        self, metric_names: List[str], time_range: str = "1h"
-    ) -> Dict[str, List[Dict]]:
+    async def get_metrics_history(self, metric_names: List[str], time_range: str = "1h") -> Dict[str, List[Dict]]:
         """Get historical metrics data"""
         try:
             history = {}
@@ -939,16 +868,12 @@ class RealTimeRiskDashboard:
     def register_websocket(self, websocket: Any) -> None:
         """Register WebSocket connection for real-time updates"""
         self.websocket_connections.add(websocket)
-        logger.info(
-            f"WebSocket client registered. Total connections: {len(self.websocket_connections)}"
-        )
+        logger.info(f"WebSocket client registered. Total connections: {len(self.websocket_connections)}")
 
     def unregister_websocket(self, websocket: Any) -> None:
         """Unregister WebSocket connection"""
         self.websocket_connections.discard(websocket)
-        logger.info(
-            f"WebSocket client unregistered. Total connections: {len(self.websocket_connections)}"
-        )
+        logger.info(f"WebSocket client unregistered. Total connections: {len(self.websocket_connections)}")
 
     async def cleanup(self) -> None:
         """Cleanup dashboard resources"""

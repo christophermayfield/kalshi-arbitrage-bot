@@ -5,12 +5,12 @@ Wraps TradingExecutor with additional $10-$15 trade constraints
 and automatic validation for small account trading.
 """
 
-from typing import Tuple, Optional, Dict, Any
 import logging
+from typing import Any, Dict, Optional, Tuple
 
-from src.execution.trading import TradingExecutor
 from src.core.arbitrage import ArbitrageOpportunity
 from src.core.limited_risk_manager import LimitedRiskManager, RiskStatus
+from src.execution.trading import TradingExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -28,16 +28,12 @@ class LimitedRiskExecutor:
     - Progressive scaling support
     """
 
-    def __init__(
-        self, base_executor: TradingExecutor, risk_manager: LimitedRiskManager
-    ):
+    def __init__(self, base_executor: TradingExecutor, risk_manager: LimitedRiskManager):
         self.base_executor = base_executor
         self.risk_manager = risk_manager
         self._bypass_limits = False  # For testing/emergencies
 
-    async def execute_arbitrage(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Tuple[bool, int]:
+    async def execute_arbitrage(self, opportunity: ArbitrageOpportunity) -> Tuple[bool, int]:
         """
         Execute arbitrage with limited risk validation.
 
@@ -58,9 +54,7 @@ class LimitedRiskExecutor:
             return False, 0
 
         # Step 2: Validate trade size
-        is_valid, msg, adjusted_qty = self.risk_manager.validate_trade_size(
-            opportunity.quantity, opportunity.buy_price
-        )
+        is_valid, msg, adjusted_qty = self.risk_manager.validate_trade_size(opportunity.quantity, opportunity.buy_price)
 
         if not is_valid:
             logger.warning(f"Trade size invalid: {msg}")
@@ -73,9 +67,7 @@ class LimitedRiskExecutor:
 
         # Step 3: Calculate fee impact
         spread_cents = opportunity.sell_price - opportunity.buy_price
-        fee_analysis = self.risk_manager.calculate_fee_impact(
-            opportunity.quantity, opportunity.buy_price, spread_cents
-        )
+        fee_analysis = self.risk_manager.calculate_fee_impact(opportunity.quantity, opportunity.buy_price, spread_cents)
 
         if not fee_analysis["is_viable"]:
             logger.warning(
@@ -129,9 +121,7 @@ class LimitedRiskExecutor:
         """
         self._bypass_limits = bypass
         if bypass:
-            logger.warning(
-                "LIMITED RISK LIMITS BYPASSED - Trading without constraints!"
-            )
+            logger.warning("LIMITED RISK LIMITS BYPASSED - Trading without constraints!")
         else:
             logger.info("Limited risk limits re-enabled")
 

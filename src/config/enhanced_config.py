@@ -1,6 +1,6 @@
 """Enhanced configuration for high-frequency trading system."""
 
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 # Enhanced configuration for high-frequency trading
 CONFIG_TEMPLATES = {
@@ -438,9 +438,7 @@ def create_custom_config(
     # Override custom settings
     base_config["monitoring"]["scan_interval_seconds"] = scan_interval_ms / 1000
     base_config["trading"]["min_profit_cents"] = min_profit_cents
-    base_config["trading"]["high_frequency"]["max_concurrent_orders"] = (
-        max_concurrent_orders
-    )
+    base_config["trading"]["high_frequency"]["max_concurrent_orders"] = max_concurrent_orders
     base_config["statistical"]["enabled"] = statistical_enabled
     base_config["auto_mode"] = auto_mode
 

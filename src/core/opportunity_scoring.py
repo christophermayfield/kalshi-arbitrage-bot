@@ -3,12 +3,13 @@
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import numpy as np
 import pandas as pd
-from typing import Dict, List, Any, Optional, Tuple, Union
-from datetime import datetime, timedelta, timezone
-from dataclasses import dataclass
-from enum import Enum
 
 from src.core.arbitrage import ArbitrageOpportunity, ArbitrageType
 from src.core.statistical_arbitrage import StatisticalArbitrageOpportunity
@@ -110,12 +111,8 @@ class OpportunityScorer:
         # Calculate individual scores
         profit_score = self._calculate_profit_score(opportunity)
         confidence_score = self._calculate_confidence_score(opportunity)
-        liquidity_score = self._calculate_liquidity_score(
-            opportunity, market_conditions
-        )
-        volatility_score = self._calculate_volatility_score(
-            opportunity, market_conditions
-        )
+        liquidity_score = self._calculate_liquidity_score(opportunity, market_conditions)
+        volatility_score = self._calculate_volatility_score(opportunity, market_conditions)
         speed_score = self._calculate_speed_score(opportunity, market_conditions)
         risk_score = self._calculate_risk_score(opportunity, market_conditions)
 
@@ -173,9 +170,7 @@ class OpportunityScorer:
 
     async def score_batch(
         self,
-        opportunities: List[
-            Union[ArbitrageOpportunity, StatisticalArbitrageOpportunity]
-        ],
+        opportunities: List[Union[ArbitrageOpportunity, StatisticalArbitrageOpportunity]],
     ) -> List[RealTimeScore]:
         """Score multiple opportunities concurrently."""
         logger.info(f"Scoring batch of {len(opportunities)} opportunities")
@@ -212,9 +207,7 @@ class OpportunityScorer:
 
         return scored_opportunities
 
-    def _get_opportunity_id(
-        self, opportunity: Union[ArbitrageOpportunity, StatisticalArbitrageOpportunity]
-    ) -> str:
+    def _get_opportunity_id(self, opportunity: Union[ArbitrageOpportunity, StatisticalArbitrageOpportunity]) -> str:
         """Extract opportunity ID."""
         return getattr(opportunity, "id", "unknown")
 
@@ -236,12 +229,8 @@ class OpportunityScorer:
                 market_data = await self.cache_manager.cache.get_orderbook(market_id)
                 if market_data:
                     conditions[f"{market_id}_volume"] = market_data.get("volume", 0)
-                    conditions[f"{market_id}_spread"] = market_data.get(
-                        "spread_percent", 0
-                    )
-                    conditions[f"{market_id}_liquidity"] = market_data.get(
-                        "liquidity_score", 0
-                    )
+                    conditions[f"{market_id}_spread"] = market_data.get("spread_percent", 0)
+                    conditions[f"{market_id}_liquidity"] = market_data.get("liquidity_score", 0)
 
         # Get market status
         market_status = await self.cache_manager.cache.get_market_status()
@@ -431,9 +420,7 @@ class OpportunityScorer:
         else:
             return 5  # Lowest priority
 
-    async def get_top_opportunities(
-        self, max_count: int = 10, min_score: float = 5.0
-    ) -> List[RealTimeScore]:
+    async def get_top_opportunities(self, max_count: int = 10, min_score: float = 5.0) -> List[RealTimeScore]:
         """Get top scored opportunities."""
         # Get all current scores
         current_scores = list(self.scored_opportunities.values())
@@ -442,15 +429,11 @@ class OpportunityScorer:
         cutoff_time = datetime.now(timezone.utc) - timedelta(minutes=5)
 
         filtered_scores = [
-            score
-            for score in current_scores
-            if (score.total_score >= min_score and score.timestamp >= cutoff_time)
+            score for score in current_scores if (score.total_score >= min_score and score.timestamp >= cutoff_time)
         ]
 
         # Sort by total score and execution priority
-        filtered_scores.sort(
-            key=lambda x: (x.total_score, -x.execution_priority), reverse=True
-        )
+        filtered_scores.sort(key=lambda x: (x.total_score, -x.execution_priority), reverse=True)
 
         return filtered_scores[:max_count]
 
@@ -472,47 +455,29 @@ class OpportunityScorer:
 
         # Score distribution
         score_distribution = {
-            "excellent": len(
-                [
-                    s
-                    for s in current_scores
-                    if s.total_score >= OpportunityScore.EXCELLENT.value
-                ]
-            ),
+            "excellent": len([s for s in current_scores if s.total_score >= OpportunityScore.EXCELLENT.value]),
             "very_good": len(
                 [
                     s
                     for s in current_scores
-                    if OpportunityScore.VERY_GOOD.value
-                    <= s.total_score
-                    < OpportunityScore.EXCELLENT.value
+                    if OpportunityScore.VERY_GOOD.value <= s.total_score < OpportunityScore.EXCELLENT.value
                 ]
             ),
             "good": len(
                 [
                     s
                     for s in current_scores
-                    if OpportunityScore.GOOD.value
-                    <= s.total_score
-                    < OpportunityScore.VERY_GOOD.value
+                    if OpportunityScore.GOOD.value <= s.total_score < OpportunityScore.VERY_GOOD.value
                 ]
             ),
             "fair": len(
                 [
                     s
                     for s in current_scores
-                    if OpportunityScore.FAIR.value
-                    <= s.total_score
-                    < OpportunityScore.GOOD.value
+                    if OpportunityScore.FAIR.value <= s.total_score < OpportunityScore.GOOD.value
                 ]
             ),
-            "poor": len(
-                [
-                    s
-                    for s in current_scores
-                    if s.total_score < OpportunityScore.FAIR.value
-                ]
-            ),
+            "poor": len([s for s in current_scores if s.total_score < OpportunityScore.FAIR.value]),
         }
 
         # Sub-score averages
@@ -544,11 +509,7 @@ class OpportunityScorer:
         """Clean up old opportunity scores."""
         cutoff_time = datetime.now(timezone.utc) - timedelta(minutes=10)
 
-        old_scores = [
-            opp_id
-            for opp_id, score in self.scored_opportunities.items()
-            if score.timestamp < cutoff_time
-        ]
+        old_scores = [opp_id for opp_id, score in self.scored_opportunities.items() if score.timestamp < cutoff_time]
 
         for opp_id in old_scores:
             del self.scored_opportunities[opp_id]
@@ -652,16 +613,14 @@ class ScoringService:
 
     async def score_and_rank_opportunities(
         self,
-        opportunities: List[
-            Union[ArbitrageOpportunity, StatisticalArbitrageOpportunity]
-        ],
+        opportunities: List[Union[ArbitrageOpportunity, StatisticalArbitrageOpportunity]],
     ) -> List[RealTimeScore]:
         """Score and rank opportunities."""
         scored = await self.scorer.score_batch(opportunities)
 
         # Log top opportunities
         top_5 = scored[:5]
-        logger.info(f"Top 5 opportunities:")
+        logger.info("Top 5 opportunities:")
         for i, score in enumerate(top_5, 1):
             logger.info(
                 f"  {i}. {score.opportunity_id}: {score.total_score:.2f} (priority: {score.execution_priority})"

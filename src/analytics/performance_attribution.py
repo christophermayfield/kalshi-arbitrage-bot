@@ -3,23 +3,24 @@ Real-Time Performance Attribution & Analytics System
 Enterprise-grade performance tracking with granular attribution and advanced analytics
 """
 
-from typing import Dict, List, Any, Optional, Tuple, Union
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
-from enum import Enum
-import numpy as np
-import pandas as pd
-from collections import defaultdict, deque
 import asyncio
 import json
 import sqlite3
-from concurrent.futures import ThreadPoolExecutor
 import uuid
+from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple, Union
 
-from src.utils.logging_utils import get_logger
-from src.utils.config import Config
+import numpy as np
+import pandas as pd
+
 from src.core.arbitrage import ArbitrageOpportunity
 from src.core.orderbook import OrderBook
+from src.utils.config import Config
+from src.utils.logging_utils import get_logger
 
 logger = get_logger("performance_attribution")
 
@@ -250,15 +251,9 @@ class PerformanceDatabase:
                 cursor.execute(
                     "CREATE INDEX IF NOT EXISTS idx_executions_timestamp ON trade_executions(execution_timestamp)"
                 )
-                cursor.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_executions_strategy ON trade_executions(strategy)"
-                )
-                cursor.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_executions_market ON trade_executions(market_id)"
-                )
-                cursor.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_snapshots_timestamp ON performance_snapshots(timestamp)"
-                )
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_executions_strategy ON trade_executions(strategy)")
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_executions_market ON trade_executions(market_id)")
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_snapshots_timestamp ON performance_snapshots(timestamp)")
 
                 conn.commit()
                 logger.info("Performance database initialized")
@@ -426,12 +421,8 @@ class RealTimeAttributionEngine:
 
         # Real-time tracking
         self.current_positions: Dict[str, Dict[str, Any]] = {}
-        self.strategy_performance: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=1000)
-        )
-        self.market_performance: Dict[str, deque] = defaultdict(
-            lambda: deque(maxlen=1000)
-        )
+        self.strategy_performance: Dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
+        self.market_performance: Dict[str, deque] = defaultdict(lambda: deque(maxlen=1000))
 
         # Performance snapshots
         self.snapshots: deque = deque(maxlen=10000)
@@ -446,15 +437,9 @@ class RealTimeAttributionEngine:
         self.snapshot_task: Optional[asyncio.Task] = None
 
         # Configuration
-        self.snapshot_interval_seconds = self.attribution_config.get(
-            "snapshot_interval", 60
-        )
-        self.attribution_window_days = self.attribution_config.get(
-            "attribution_window", 30
-        )
-        self.enable_real_time_attribution = self.attribution_config.get(
-            "enable_real_time", True
-        )
+        self.snapshot_interval_seconds = self.attribution_config.get("snapshot_interval", 60)
+        self.attribution_window_days = self.attribution_config.get("attribution_window", 30)
+        self.enable_real_time_attribution = self.attribution_config.get("enable_real_time", True)
 
         logger.info("Real-time attribution engine initialized")
 
@@ -558,8 +543,7 @@ class RealTimeAttributionEngine:
                 new_quantity = position["quantity"] + execution.quantity
                 if new_quantity != 0:
                     position["avg_price"] = (
-                        position["avg_price"] * position["quantity"]
-                        + execution.execution_price * execution.quantity
+                        position["avg_price"] * position["quantity"] + execution.execution_price * execution.quantity
                     ) / new_quantity
                 position["quantity"] = new_quantity
 
@@ -567,13 +551,9 @@ class RealTimeAttributionEngine:
                 position["quantity"] -= execution.quantity
                 # Calculate realized P&L
                 if position["quantity"] >= 0:  # Closing long position
-                    realized_pnl = (
-                        execution.execution_price - position["avg_price"]
-                    ) * execution.quantity
+                    realized_pnl = (execution.execution_price - position["avg_price"]) * execution.quantity
                 else:  # Closing short position
-                    realized_pnl = (
-                        position["avg_price"] - execution.execution_price
-                    ) * execution.quantity
+                    realized_pnl = (position["avg_price"] - execution.execution_price) * execution.quantity
 
                 # Update execution with realized P&L
                 execution.realized_pnl = realized_pnl
@@ -595,11 +575,7 @@ class RealTimeAttributionEngine:
             cache_keys_to_remove = []
 
             for cache_key in self.attribution_cache.keys():
-                if (
-                    execution.strategy in cache_key
-                    or execution.market_id in cache_key
-                    or "all" in cache_key
-                ):
+                if execution.strategy in cache_key or execution.market_id in cache_key or "all" in cache_key:
                     cache_keys_to_remove.append(cache_key)
 
             for key in cache_keys_to_remove:
@@ -626,14 +602,10 @@ class RealTimeAttributionEngine:
 
             # Calculate current performance metrics
             total_pnl = sum(exec.realized_pnl for exec in self.db.get_executions())
-            unrealized_pnl = sum(
-                pos["unrealized_pnl"] for pos in self.current_positions.values()
-            )
+            unrealized_pnl = sum(pos["unrealized_pnl"] for pos in self.current_positions.values())
 
             # Get recent executions for statistics
-            recent_executions = self.db.get_executions(
-                start_time=now - timedelta(hours=24)
-            )
+            recent_executions = self.db.get_executions(start_time=now - timedelta(hours=24))
 
             total_trades = len(recent_executions)
             winning_trades = len([e for e in recent_executions if e.realized_pnl > 0])
@@ -643,11 +615,7 @@ class RealTimeAttributionEngine:
             strategy_perf = {}
             for strategy, perf_data in self.strategy_performance.items():
                 if perf_data:
-                    recent_perf = [
-                        p
-                        for p in perf_data
-                        if p["timestamp"] > now - timedelta(hours=24)
-                    ]
+                    recent_perf = [p for p in perf_data if p["timestamp"] > now - timedelta(hours=24)]
                     if recent_perf:
                         strategy_perf[strategy] = sum(p["pnl"] for p in recent_perf)
 
@@ -655,11 +623,7 @@ class RealTimeAttributionEngine:
             market_perf = {}
             for market, perf_data in self.market_performance.items():
                 if perf_data:
-                    recent_perf = [
-                        p
-                        for p in perf_data
-                        if p["timestamp"] > now - timedelta(hours=24)
-                    ]
+                    recent_perf = [p for p in perf_data if p["timestamp"] > now - timedelta(hours=24)]
                     if recent_perf:
                         market_perf[market] = sum(p["pnl"] for p in recent_perf)
 
@@ -690,18 +654,12 @@ class RealTimeAttributionEngine:
         """Detect current market regime"""
         try:
             # Simple regime detection based on recent volatility
-            recent_executions = self.db.get_executions(
-                start_time=datetime.now() - timedelta(hours=6)
-            )
+            recent_executions = self.db.get_executions(start_time=datetime.now() - timedelta(hours=6))
 
             if len(recent_executions) < 10:
                 return "insufficient_data"
 
-            volatilities = [
-                e.market_volatility
-                for e in recent_executions
-                if e.market_volatility > 0
-            ]
+            volatilities = [e.market_volatility for e in recent_executions if e.market_volatility > 0]
 
             if not volatilities:
                 return "unknown"
@@ -746,9 +704,7 @@ class RealTimeAttributionEngine:
                     return cached_report
 
             # Generate new report
-            report = await self._generate_attribution_report(
-                start_time, end_time, dimensions
-            )
+            report = await self._generate_attribution_report(start_time, end_time, dimensions)
 
             # Cache report
             self.attribution_cache[cache_key] = report
@@ -797,25 +753,15 @@ class RealTimeAttributionEngine:
             condition_attribution = self._calculate_condition_attribution(executions)
 
             # Calculate execution quality metrics
-            avg_slippage = (
-                np.mean([e.slippage for e in executions]) if executions else 0
-            )
-            avg_execution_time = (
-                np.mean([e.order_duration_ms for e in executions]) if executions else 0
-            )
-            execution_quality_score = self._calculate_execution_quality_score(
-                executions
-            )
+            avg_slippage = np.mean([e.slippage for e in executions]) if executions else 0
+            avg_execution_time = np.mean([e.order_duration_ms for e in executions]) if executions else 0
+            execution_quality_score = self._calculate_execution_quality_score(executions)
 
             # Calculate risk metrics
-            risk_metrics = self._calculate_risk_metrics(
-                executions, start_time, end_time
-            )
+            risk_metrics = self._calculate_risk_metrics(executions, start_time, end_time)
 
             # Generate insights and recommendations
-            insights = self._generate_insights(
-                executions, strategy_attribution, market_attribution
-            )
+            insights = self._generate_insights(executions, strategy_attribution, market_attribution)
             recommendations = self._generate_recommendations(executions, risk_metrics)
 
             # Create report
@@ -846,9 +792,7 @@ class RealTimeAttributionEngine:
             logger.error(f"Failed to generate attribution report: {e}")
             raise
 
-    def _calculate_strategy_attribution(
-        self, executions: List[TradeExecution]
-    ) -> Dict[str, float]:
+    def _calculate_strategy_attribution(self, executions: List[TradeExecution]) -> Dict[str, float]:
         """Calculate strategy-level attribution"""
         try:
             strategy_pnl = defaultdict(float)
@@ -867,9 +811,7 @@ class RealTimeAttributionEngine:
         except Exception:
             return {}
 
-    def _calculate_market_attribution(
-        self, executions: List[TradeExecution]
-    ) -> Dict[str, float]:
+    def _calculate_market_attribution(self, executions: List[TradeExecution]) -> Dict[str, float]:
         """Calculate market-level attribution"""
         try:
             market_pnl = defaultdict(float)
@@ -887,9 +829,7 @@ class RealTimeAttributionEngine:
         except Exception:
             return {}
 
-    def _calculate_timeframe_attribution(
-        self, executions: List[TradeExecution]
-    ) -> Dict[str, float]:
+    def _calculate_timeframe_attribution(self, executions: List[TradeExecution]) -> Dict[str, float]:
         """Calculate timeframe-level attribution"""
         try:
             timeframe_pnl = defaultdict(float)
@@ -910,9 +850,7 @@ class RealTimeAttributionEngine:
         except Exception:
             return {}
 
-    def _calculate_condition_attribution(
-        self, executions: List[TradeExecution]
-    ) -> Dict[str, float]:
+    def _calculate_condition_attribution(self, executions: List[TradeExecution]) -> Dict[str, float]:
         """Calculate market condition attribution"""
         try:
             condition_pnl = defaultdict(float)
@@ -938,9 +876,7 @@ class RealTimeAttributionEngine:
         except Exception:
             return {}
 
-    def _calculate_execution_quality_score(
-        self, executions: List[TradeExecution]
-    ) -> float:
+    def _calculate_execution_quality_score(self, executions: List[TradeExecution]) -> float:
         """Calculate overall execution quality score"""
         try:
             if not executions:
@@ -1020,9 +956,7 @@ class RealTimeAttributionEngine:
         """Calculate profit factor"""
         try:
             winning_trades = [e.realized_pnl for e in executions if e.realized_pnl > 0]
-            losing_trades = [
-                abs(e.realized_pnl) for e in executions if e.realized_pnl < 0
-            ]
+            losing_trades = [abs(e.realized_pnl) for e in executions if e.realized_pnl < 0]
 
             if not losing_trades:
                 return float("inf") if winning_trades else 0
@@ -1048,72 +982,49 @@ class RealTimeAttributionEngine:
             # Best performing strategy
             if strategy_attribution:
                 best_strategy = max(strategy_attribution.items(), key=lambda x: x[1])
-                insights.append(
-                    f"Best performing strategy: {best_strategy[0]} ({best_strategy[1]:.1%} of P&L)"
-                )
+                insights.append(f"Best performing strategy: {best_strategy[0]} ({best_strategy[1]:.1%} of P&L)")
 
             # Best performing market
             if market_attribution:
                 best_market = max(market_attribution.items(), key=lambda x: x[1])
-                insights.append(
-                    f"Best performing market: {best_market[0]} ({best_market[1]:.1%} of P&L)"
-                )
+                insights.append(f"Best performing market: {best_market[0]} ({best_market[1]:.1%} of P&L)")
 
             # Execution quality
-            avg_slippage = (
-                np.mean([abs(e.slippage) for e in executions]) if executions else 0
-            )
+            avg_slippage = np.mean([abs(e.slippage) for e in executions]) if executions else 0
             if avg_slippage > 0.005:  # 0.5%
-                insights.append(
-                    "High slippage detected - consider improving execution algorithms"
-                )
+                insights.append("High slippage detected - consider improving execution algorithms")
 
             # Trade frequency
             trades_per_day = len(executions) / max(
                 1,
-                (
-                    executions[-1].execution_timestamp
-                    - executions[0].execution_timestamp
-                ).days,
+                (executions[-1].execution_timestamp - executions[0].execution_timestamp).days,
             )
             if trades_per_day > 50:
                 insights.append("High trading frequency - monitor for overtrading")
             elif trades_per_day < 5:
-                insights.append(
-                    "Low trading frequency - consider relaxing entry criteria"
-                )
+                insights.append("Low trading frequency - consider relaxing entry criteria")
 
         except Exception:
             pass
 
         return insights
 
-    def _generate_recommendations(
-        self, executions: List[TradeExecution], risk_metrics: Dict[str, float]
-    ) -> List[str]:
+    def _generate_recommendations(self, executions: List[TradeExecution], risk_metrics: Dict[str, float]) -> List[str]:
         """Generate performance recommendations"""
         recommendations = []
 
         try:
             # Risk-based recommendations
             if risk_metrics.get("max_drawdown", 0) < -0.1:  # 10% drawdown
-                recommendations.append(
-                    "Consider reducing position sizes to limit drawdown"
-                )
+                recommendations.append("Consider reducing position sizes to limit drawdown")
 
             if risk_metrics.get("sharpe_ratio", 0) < 0.5:
-                recommendations.append(
-                    "Low risk-adjusted returns - review strategy parameters"
-                )
+                recommendations.append("Low risk-adjusted returns - review strategy parameters")
 
             # Execution-based recommendations
-            avg_execution_time = (
-                np.mean([e.order_duration_ms for e in executions]) if executions else 0
-            )
+            avg_execution_time = np.mean([e.order_duration_ms for e in executions]) if executions else 0
             if avg_execution_time > 5000:  # 5 seconds
-                recommendations.append(
-                    "Slow execution - optimize order routing and reduce latency"
-                )
+                recommendations.append("Slow execution - optimize order routing and reduce latency")
 
             # Strategy-based recommendations
             strategy_performance = defaultdict(list)
@@ -1126,9 +1037,7 @@ class RealTimeAttributionEngine:
                     underperforming_strategies.append(strategy)
 
             if underperforming_strategies:
-                recommendations.append(
-                    f"Review underperforming strategies: {', '.join(underperforming_strategies)}"
-                )
+                recommendations.append(f"Review underperforming strategies: {', '.join(underperforming_strategies)}")
 
         except Exception:
             pass
@@ -1141,39 +1050,26 @@ class RealTimeAttributionEngine:
             now = datetime.now()
 
             # Get recent performance
-            recent_executions = self.db.get_executions(
-                start_time=now - timedelta(hours=1)
-            )
+            recent_executions = self.db.get_executions(start_time=now - timedelta(hours=1))
 
             # Calculate metrics
             hourly_pnl = sum(e.realized_pnl for e in recent_executions)
             hourly_trades = len(recent_executions)
-            hourly_win_rate = len(
-                [e for e in recent_executions if e.realized_pnl > 0]
-            ) / max(1, hourly_trades)
+            hourly_win_rate = len([e for e in recent_executions if e.realized_pnl > 0]) / max(1, hourly_trades)
 
             # Get current positions
-            total_exposure = sum(
-                abs(pos["quantity"] * pos["avg_price"])
-                for pos in self.current_positions.values()
-            )
+            total_exposure = sum(abs(pos["quantity"] * pos["avg_price"]) for pos in self.current_positions.values())
 
             # Get strategy performance
             strategy_metrics = {}
             for strategy, perf_data in self.strategy_performance.items():
                 if perf_data:
-                    recent_perf = [
-                        p
-                        for p in perf_data
-                        if p["timestamp"] > now - timedelta(hours=1)
-                    ]
+                    recent_perf = [p for p in perf_data if p["timestamp"] > now - timedelta(hours=1)]
                     if recent_perf:
                         strategy_metrics[strategy] = {
                             "pnl": sum(p["pnl"] for p in recent_perf),
                             "trades": len(recent_perf),
-                            "avg_slippage": np.mean(
-                                [p["slippage"] for p in recent_perf]
-                            ),
+                            "avg_slippage": np.mean([p["slippage"] for p in recent_perf]),
                         }
 
             return {
@@ -1182,13 +1078,7 @@ class RealTimeAttributionEngine:
                 "hourly_trades": hourly_trades,
                 "hourly_win_rate": hourly_win_rate,
                 "total_exposure": total_exposure,
-                "open_positions": len(
-                    [
-                        pos
-                        for pos in self.current_positions.values()
-                        if pos["quantity"] != 0
-                    ]
-                ),
+                "open_positions": len([pos for pos in self.current_positions.values() if pos["quantity"] != 0]),
                 "strategy_metrics": strategy_metrics,
                 "market_regime": self._detect_market_regime(),
                 "last_snapshot": self.last_snapshot_time.isoformat(),
@@ -1225,9 +1115,7 @@ async def record_arbitrage_execution(
             commission=execution_details.get("commission", 0),
             slippage=execution_details.get("slippage", 0),
             market_impact=execution_details.get("market_impact", 0),
-            decision_to_execution_ms=execution_details.get(
-                "decision_to_execution_ms", 0
-            ),
+            decision_to_execution_ms=execution_details.get("decision_to_execution_ms", 0),
             order_duration_ms=execution_details.get("order_duration_ms", 0),
             market_volatility=execution_details.get("market_volatility", 0),
             liquidity_score=execution_details.get("liquidity_score", 0),

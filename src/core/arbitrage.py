@@ -1,8 +1,8 @@
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
-from enum import Enum
-from datetime import datetime, timezone
 import asyncio
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Dict, List, Optional
 
 from src.core.orderbook import OrderBook, OrderSide
 from src.utils.logging_utils import get_logger
@@ -103,9 +103,7 @@ class ArbitrageDetector:
 
                 self.forecaster = EnsembleForecaster()
             except ImportError as e:
-                logger.warning(
-                    "Predictive models unavailable (%s); continuing without them", e
-                )
+                logger.warning("Predictive models unavailable (%s); continuing without them", e)
                 self.enable_predictive_models = False
 
         if enable_sentiment_analysis:
@@ -114,9 +112,7 @@ class ArbitrageDetector:
 
                 self.sentiment_aggregator = SentimentAggregator()
             except ImportError as e:
-                logger.warning(
-                    "Sentiment analysis unavailable (%s); continuing without it", e
-                )
+                logger.warning("Sentiment analysis unavailable (%s); continuing without it", e)
                 self.enable_sentiment_analysis = False
 
         self.statistical_detector = None
@@ -129,9 +125,7 @@ class ArbitrageDetector:
                     config=statistical_config or {},
                 )
             except ImportError as e:
-                logger.warning(
-                    "Statistical arbitrage unavailable (%s); continuing without it", e
-                )
+                logger.warning("Statistical arbitrage unavailable (%s); continuing without it", e)
                 self.enable_statistical_arbitrage = False
 
         self.portfolio_manager = portfolio_manager
@@ -161,12 +155,11 @@ class ArbitrageDetector:
 
         if m1_sell_price and m2_buy_price and m1_sell_price > m2_buy_price:
             from src.core.position_sizing import KellyCriterion
+
             _portfolio_stats = self.portfolio_manager.get_stats().__dict__ if self.portfolio_manager else {}
             _kelly = KellyCriterion()
             _profit_pct = ((m1_sell_price - m2_buy_price) / m2_buy_price) * 100
-            _kelly_qty = _kelly.calculate_size(
-                {"confidence": 0.7, "profit_percent": _profit_pct}, _portfolio_stats
-            )
+            _kelly_qty = _kelly.calculate_size({"confidence": 0.7, "profit_percent": _profit_pct}, _portfolio_stats)
             quantity = min(
                 best_bid_1.count if best_bid_1 else 0,
                 best_ask_2.count if best_ask_2 else 0,
@@ -190,26 +183,22 @@ class ArbitrageDetector:
                     sell_price=m1_sell_price,
                     quantity=quantity,
                     profit_cents=gross_profit,
-                    profit_percent=((m1_sell_price - m2_buy_price) / m2_buy_price)
-                    * 100,
+                    profit_percent=((m1_sell_price - m2_buy_price) / m2_buy_price) * 100,
                     fees=fees,
                     net_profit_cents=net_profit,
                     confidence=0.0,  # Will be updated
                 )
                 # Calculate enhanced confidence
-                temp_opp.confidence = await self._get_enhanced_confidence(
-                    temp_opp, market_1, market_2, quantity
-                )
+                temp_opp.confidence = await self._get_enhanced_confidence(temp_opp, market_1, market_2, quantity)
                 opportunities.append(temp_opp)
 
         if m2_sell_price and m1_buy_price and m2_sell_price > m1_buy_price:
             from src.core.position_sizing import KellyCriterion
+
             _portfolio_stats = self.portfolio_manager.get_stats().__dict__ if self.portfolio_manager else {}
             _kelly = KellyCriterion()
             _profit_pct = ((m2_sell_price - m1_buy_price) / m1_buy_price) * 100
-            _kelly_qty = _kelly.calculate_size(
-                {"confidence": 0.7, "profit_percent": _profit_pct}, _portfolio_stats
-            )
+            _kelly_qty = _kelly.calculate_size({"confidence": 0.7, "profit_percent": _profit_pct}, _portfolio_stats)
             quantity = min(
                 best_bid_2.count if best_bid_2 else 0,
                 best_ask_1.count if best_ask_1 else 0,
@@ -233,23 +222,18 @@ class ArbitrageDetector:
                     sell_price=m2_sell_price,
                     quantity=quantity,
                     profit_cents=gross_profit,
-                    profit_percent=((m2_sell_price - m1_buy_price) / m1_buy_price)
-                    * 100,
+                    profit_percent=((m2_sell_price - m1_buy_price) / m1_buy_price) * 100,
                     fees=fees,
                     net_profit_cents=net_profit,
                     confidence=0.0,  # Will be updated
                 )
                 # Calculate enhanced confidence
-                temp_opp.confidence = await self._get_enhanced_confidence(
-                    temp_opp, market_2, market_1, quantity
-                )
+                temp_opp.confidence = await self._get_enhanced_confidence(temp_opp, market_2, market_1, quantity)
                 opportunities.append(temp_opp)
 
         return opportunities
 
-    def detect_internal_arbitrage(
-        self, orderbook: OrderBook, market_id: str
-    ) -> List[ArbitrageOpportunity]:
+    def detect_internal_arbitrage(self, orderbook: OrderBook, market_id: str) -> List[ArbitrageOpportunity]:
         opportunities = []
 
         best_bid = orderbook.get_best_bid()
@@ -275,8 +259,7 @@ class ArbitrageDetector:
                     sell_price=best_bid.price,
                     quantity=quantity,
                     profit_cents=gross_profit,
-                    profit_percent=((best_bid.price - best_ask.price) / best_ask.price)
-                    * 100,
+                    profit_percent=((best_bid.price - best_ask.price) / best_ask.price) * 100,
                     fees=fees,
                     net_profit_cents=net_profit,
                     confidence=1.0,
@@ -301,32 +284,14 @@ class ArbitrageDetector:
         bid_2 = market_2.get_best_bid()
         ask_2 = market_2.get_best_ask()
 
-        conf_1 = (
-            market_1.get_fill_probability(
-                OrderSide.SELL, quantity, bid_1.price if bid_1 else 0
-            )
-            if bid_1
-            else 0
-        )
-        conf_2 = (
-            market_2.get_fill_probability(
-                OrderSide.BUY, quantity, ask_2.price if ask_2 else 0
-            )
-            if ask_2
-            else 0
-        )
+        conf_1 = market_1.get_fill_probability(OrderSide.SELL, quantity, bid_1.price if bid_1 else 0) if bid_1 else 0
+        conf_2 = market_2.get_fill_probability(OrderSide.BUY, quantity, ask_2.price if ask_2 else 0) if ask_2 else 0
 
-        _, slippage_1 = (
-            market_1.estimate_slippage(OrderSide.SELL, quantity) if market_1 else (0, 1)
-        )
-        _, slippage_2 = (
-            market_2.estimate_slippage(OrderSide.BUY, quantity) if market_2 else (0, 1)
-        )
+        _, slippage_1 = market_1.estimate_slippage(OrderSide.SELL, quantity) if market_1 else (0, 1)
+        _, slippage_2 = market_2.estimate_slippage(OrderSide.BUY, quantity) if market_2 else (0, 1)
 
         liquidity_score = (
-            (market_1.get_liquidity_score() + market_2.get_liquidity_score()) / 2
-            if market_1 and market_2
-            else 0
+            (market_1.get_liquidity_score() + market_2.get_liquidity_score()) / 2 if market_1 and market_2 else 0
         )
 
         base_confidence = (
@@ -344,9 +309,7 @@ class ArbitrageDetector:
 
         # Add predictive model confidence
         if self.enable_predictive_models and self.forecaster:
-            predictive_boost = await self._get_predictive_boost(
-                opportunity, market_1, market_2
-            )
+            predictive_boost = await self._get_predictive_boost(opportunity, market_1, market_2)
             enhanced_confidence += predictive_boost * self.predictive_weight
 
         # Add sentiment analysis confidence
@@ -367,9 +330,7 @@ class ArbitrageDetector:
             # Get recent prices for both markets
             recent_prices_1 = self._get_recent_prices(opportunity.market_id_1)
             recent_prices_2 = (
-                self._get_recent_prices(opportunity.market_id_2)
-                if opportunity.market_id_2
-                else recent_prices_1
+                self._get_recent_prices(opportunity.market_id_2) if opportunity.market_id_2 else recent_prices_1
             )
 
             if not recent_prices_1:
@@ -377,9 +338,7 @@ class ArbitrageDetector:
 
             # Calculate current spread
             if market_1 and market_2:
-                current_spread = (
-                    abs(market_1.get_mid_price() - market_2.get_mid_price()) / 2
-                )
+                current_spread = abs(market_1.get_mid_price() - market_2.get_mid_price()) / 2
             else:
                 current_spread = market_1.get_spread_percent() if market_1 else 0
 
@@ -419,9 +378,7 @@ class ArbitrageDetector:
                     datetime.now(timezone.utc) - datetime.fromisoformat(cached_data["timestamp"])
                 ).total_seconds() < self.cache_ttl:
                     sentiment_score = cached_data.get("sentiment_score", 0)
-                    return (
-                        abs(sentiment_score) * 0.3
-                    )  # Max 30% boost based on sentiment strength
+                    return abs(sentiment_score) * 0.3  # Max 30% boost based on sentiment strength
 
             event_keywords = self._extract_event_keywords(market_id)
             try:
@@ -474,49 +431,31 @@ class ArbitrageDetector:
 
         return keywords
 
-    def _calculate_confidence(
-        self, market_1: OrderBook, market_2: OrderBook, quantity: int
-    ) -> float:
+    def _calculate_confidence(self, market_1: OrderBook, market_2: OrderBook, quantity: int) -> float:
         """Legacy confidence calculation - kept for backward compatibility"""
         conf_1 = (
-            market_1.get_fill_probability(
-                OrderSide.SELL, quantity, market_1.get_best_bid().price
-            )
+            market_1.get_fill_probability(OrderSide.SELL, quantity, market_1.get_best_bid().price)
             if market_1.get_best_bid()
             else 0
         )
         conf_2 = (
-            market_2.get_fill_probability(
-                OrderSide.BUY, quantity, market_2.get_best_ask().price
-            )
+            market_2.get_fill_probability(OrderSide.BUY, quantity, market_2.get_best_ask().price)
             if market_2.get_best_ask()
             else 0
         )
 
-        _, slippage_1 = (
-            market_1.estimate_slippage(OrderSide.SELL, quantity) if market_1 else (0, 1)
-        )
-        _, slippage_2 = (
-            market_2.estimate_slippage(OrderSide.BUY, quantity) if market_2 else (0, 1)
-        )
+        _, slippage_1 = market_1.estimate_slippage(OrderSide.SELL, quantity) if market_1 else (0, 1)
+        _, slippage_2 = market_2.estimate_slippage(OrderSide.BUY, quantity) if market_2 else (0, 1)
 
         liquidity_score = (
-            (market_1.get_liquidity_score() + market_2.get_liquidity_score()) / 2
-            if market_1 and market_2
-            else 0
+            (market_1.get_liquidity_score() + market_2.get_liquidity_score()) / 2 if market_1 and market_2 else 0
         )
 
-        confidence = (
-            conf_1 * conf_2 * 0.4
-            + (1 - slippage_1) * (1 - slippage_2) * 0.3
-            + liquidity_score / 100 * 0.3
-        )
+        confidence = conf_1 * conf_2 * 0.4 + (1 - slippage_1) * (1 - slippage_2) * 0.3 + liquidity_score / 100 * 0.3
 
         return min(1.0, confidence)
 
-    async def scan_for_opportunities(
-        self, orderbooks: Dict[str, OrderBook]
-    ) -> List[ArbitrageOpportunity]:
+    async def scan_for_opportunities(self, orderbooks: Dict[str, OrderBook]) -> List[ArbitrageOpportunity]:
         opportunities: List[ArbitrageOpportunity] = []
 
         # Process internal arbitrage
@@ -558,18 +497,10 @@ class ArbitrageDetector:
                     type=ArbitrageType.CROSS_MARKET,  # Map statistical to existing type
                     market_id_1=stat_opp.market_id_1,
                     market_id_2=stat_opp.market_id_2,
-                    buy_market_id=stat_opp.market_id_2
-                    if stat_opp.quantity_2 > 0
-                    else stat_opp.market_id_1,
-                    sell_market_id=stat_opp.market_id_1
-                    if stat_opp.quantity_1 > 0
-                    else stat_opp.market_id_2,
-                    buy_price=stat_opp.entry_price_2
-                    if stat_opp.quantity_2 > 0
-                    else stat_opp.entry_price_1,
-                    sell_price=stat_opp.entry_price_1
-                    if stat_opp.quantity_1 > 0
-                    else stat_opp.entry_price_2,
+                    buy_market_id=stat_opp.market_id_2 if stat_opp.quantity_2 > 0 else stat_opp.market_id_1,
+                    sell_market_id=stat_opp.market_id_1 if stat_opp.quantity_1 > 0 else stat_opp.market_id_2,
+                    buy_price=stat_opp.entry_price_2 if stat_opp.quantity_2 > 0 else stat_opp.entry_price_1,
+                    sell_price=stat_opp.entry_price_1 if stat_opp.quantity_1 > 0 else stat_opp.entry_price_2,
                     quantity=stat_opp.quantity_1 + stat_opp.quantity_2,
                     profit_cents=stat_opp.expected_profit_cents,
                     profit_percent=stat_opp.profit_margin_percent,
@@ -584,6 +515,7 @@ class ArbitrageDetector:
         # Score and rank using OpportunityScorer when available
         try:
             from src.core.opportunity_scoring import OpportunityScorer
+
             scorer = OpportunityScorer()
             scored = await scorer.score_batch(opportunities)
             opp_map = {opp.id: opp for opp in opportunities}
@@ -593,9 +525,7 @@ class ArbitrageDetector:
             ranked += [opp for opp in opportunities if opp.id not in scored_ids]
             opportunities = ranked
         except Exception:
-            opportunities.sort(
-                key=lambda x: x.net_profit_cents * x.confidence, reverse=True
-            )
+            opportunities.sort(key=lambda x: x.net_profit_cents * x.confidence, reverse=True)
 
         return opportunities[:20]
 
@@ -613,8 +543,7 @@ class ArbitrageDetector:
         return [
             opp
             for opp in opportunities
-            if opp.net_profit_cents >= min_profit_cents
-            and opp.confidence >= min_confidence
+            if opp.net_profit_cents >= min_profit_cents and opp.confidence >= min_confidence
         ]
 
     def update_price_cache(self, market_id: str, price: float) -> None:
@@ -636,8 +565,7 @@ class ArbitrageDetector:
         expired_keys = [
             key
             for key, data in self._sentiment_cache.items()
-            if (now - datetime.fromisoformat(data["timestamp"])).total_seconds()
-            > self.cache_ttl
+            if (now - datetime.fromisoformat(data["timestamp"])).total_seconds() > self.cache_ttl
         ]
         for key in expired_keys:
             del self._sentiment_cache[key]

@@ -1,17 +1,18 @@
 """API endpoints for frontend dashboard."""
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
-from fastapi.middleware.cors import CORSMiddleware
 import logging
 
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+
 from src.api.websocket_handler import (
-    websocket_endpoint,
-    broadcast_opportunity_update,
     broadcast_bot_status,
     broadcast_metrics_update,
+    broadcast_opportunity_update,
     broadcast_pnl_update,
     get_websocket_manager,
+    websocket_endpoint,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,15 +48,10 @@ async def get_opportunities():
 
         # Get actual opportunities from your detector (async call)
         opportunities_result = await detector.scan_for_opportunities({})
-        opportunities = (
-            opportunities_result if isinstance(opportunities_result, list) else []
-        )
+        opportunities = opportunities_result if isinstance(opportunities_result, list) else []
 
         return {
-            "opportunities": [
-                opp.to_dict() if hasattr(opp, "to_dict") else str(opp)
-                for opp in opportunities
-            ],
+            "opportunities": [opp.to_dict() if hasattr(opp, "to_dict") else str(opp) for opp in opportunities],
             "strategy_stats": get_websocket_manager().get_strategy_stats(),
         }
 
@@ -159,9 +155,7 @@ async def get_dashboard():
         ) as f:
             html_content = f.read()
 
-        return HTMLResponse(
-            content=html_content, status_code=200, media_type="text/html"
-        )
+        return HTMLResponse(content=html_content, status_code=200, media_type="text/html")
 
     except Exception as e:
         logger.error(f"Failed to serve dashboard: {e}")

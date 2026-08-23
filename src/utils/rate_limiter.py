@@ -1,8 +1,8 @@
 import asyncio
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional, Tuple
 from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from src.utils.logging_utils import get_logger
 
@@ -43,14 +43,8 @@ class TokenBucket:
 class RateLimiter:
     def __init__(self, config: Optional[RateLimitConfig] = None):
         self.config = config or RateLimitConfig()
-        self._second_bucket = TokenBucket(
-            rate=self.config.requests_per_second,
-            capacity=int(self.config.burst_limit)
-        )
-        self._minute_bucket = TokenBucket(
-            rate=self.config.requests_per_minute / 60,
-            capacity=self.config.burst_limit
-        )
+        self._second_bucket = TokenBucket(rate=self.config.requests_per_second, capacity=int(self.config.burst_limit))
+        self._minute_bucket = TokenBucket(rate=self.config.requests_per_minute / 60, capacity=self.config.burst_limit)
         self._request_counts: Dict[str, Dict[str, int]] = {}
         self._window_start: Optional[datetime] = None
 
@@ -75,28 +69,22 @@ class RateLimiter:
 
         if key not in self._request_counts:
             self._request_counts[key] = {}
-        self._request_counts[key]['count'] = self._request_counts[key].get('count', 0) + 1
-        self._request_counts[key]['timestamp'] = now.isoformat()
+        self._request_counts[key]["count"] = self._request_counts[key].get("count", 0) + 1
+        self._request_counts[key]["timestamp"] = now.isoformat()
 
     def get_remaining(self, key: str = "default") -> Dict[str, int]:
-        return {
-            'per_second': int(self._second_bucket.tokens),
-            'per_minute': int(self._minute_bucket.tokens)
-        }
+        return {"per_second": int(self._second_bucket.tokens), "per_minute": int(self._minute_bucket.tokens)}
 
     def get_usage(self, key: str = "default") -> Dict[str, Any]:
         return {
-            'request_count': self._request_counts.get(key, {}).get('count', 0),
-            'window_start': self._window_start.isoformat() if self._window_start else None
+            "request_count": self._request_counts.get(key, {}).get("count", 0),
+            "window_start": self._window_start.isoformat() if self._window_start else None,
         }
 
 
 class AdaptiveRateLimiter(RateLimiter):
     def __init__(
-        self,
-        config: Optional[RateLimitConfig] = None,
-        error_weight: float = 1.5,
-        success_weight: float = 0.9
+        self, config: Optional[RateLimitConfig] = None, error_weight: float = 1.5, success_weight: float = 0.9
     ):
         super().__init__(config)
         self.error_weight = error_weight
@@ -123,22 +111,11 @@ class AdaptiveRateLimiter(RateLimiter):
 
 
 class RateLimitedClient:
-    def __init__(
-        self,
-        rate_limiter: RateLimiter,
-        retry_on_rate_limit: bool = True
-    ):
+    def __init__(self, rate_limiter: RateLimiter, retry_on_rate_limit: bool = True):
         self.rate_limiter = rate_limiter
         self.retry_on_rate_limit = retry_on_rate_limit
 
-    async def request(
-        self,
-        func: Callable,
-        *args,
-        key: str = "default",
-        max_retries: int = 3,
-        **kwargs
-    ) -> Any:
+    async def request(self, func: Callable, *args, key: str = "default", max_retries: int = 3, **kwargs) -> Any:
         for attempt in range(max_retries):
             allowed, wait_time = await self.rate_limiter.acquire(key)
 
@@ -172,25 +149,23 @@ class RateLimitMiddleware:
         self.rate_limiter = rate_limiter
 
     async def __call__(self, request: Any, call_next: Callable) -> Any:
-        key = getattr(request, 'client', {}).get('host', 'unknown')
+        key = getattr(request, "client", {}).get("host", "unknown")
         allowed, wait = await self.rate_limiter.acquire(key)
 
         if not allowed:
             from fastapi.responses import JSONResponse
-            return JSONResponse(
-                status_code=429,
-                content={"error": "Rate limit exceeded", "retry_after": wait}
-            )
+
+            return JSONResponse(status_code=429, content={"error": "Rate limit exceeded", "retry_after": wait})
 
         return await call_next(request)
 
 
 def create_rate_limiter_from_config(config: Dict[str, Any]) -> RateLimiter:
-    api_config = config.get('api', {})
+    api_config = config.get("api", {})
     return RateLimiter(
         RateLimitConfig(
-            requests_per_second=api_config.get('rate_limit_rps', 5.0),
-            requests_per_minute=api_config.get('rate_limit_rpm', 300.0),
-            burst_limit=api_config.get('rate_limit_burst', 10)
+            requests_per_second=api_config.get("rate_limit_rps", 5.0),
+            requests_per_minute=api_config.get("rate_limit_rpm", 300.0),
+            burst_limit=api_config.get("rate_limit_burst", 10),
         )
     )

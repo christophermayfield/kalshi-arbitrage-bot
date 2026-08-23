@@ -1,20 +1,21 @@
 """High-frequency async trading engine with connection pooling and optimized execution."""
 
 import asyncio
+import json
 import logging
 import time
-from typing import Dict, List, Optional, Tuple, Any, Callable
-from datetime import datetime, timedelta, timezone
-from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
-import httpx
-import aiohttp
-import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import aiohttp
+import httpx
+
+from src.clients.kalshi_client import KalshiClient
 from src.core.arbitrage import ArbitrageOpportunity, ArbitrageType
 from src.core.orderbook import OrderBook, OrderSide
 from src.core.portfolio import PortfolioManager
-from src.clients.kalshi_client import KalshiClient
 from src.utils.logging_utils import get_logger
 from src.utils.performance_cache import get_cache_manager
 
@@ -114,9 +115,7 @@ class HighFrequencyExecutor:
             )
 
             # httpx client as backup
-            limits = httpx.Limits(
-                max_keepalive_connections=self.pool_size, max_connections=self.pool_size
-            )
+            limits = httpx.Limits(max_keepalive_connections=self.pool_size, max_connections=self.pool_size)
 
             timeout = httpx.Timeout(
                 connect=self.connect_timeout_ms / 1000,
@@ -137,9 +136,7 @@ class HighFrequencyExecutor:
         except Exception as e:
             logger.error(f"Failed to initialize connection pools: {e}")
 
-    async def execute_opportunity_fast(
-        self, opportunity: ArbitrageOpportunity
-    ) -> ExecutionMetrics:
+    async def execute_opportunity_fast(self, opportunity: ArbitrageOpportunity) -> ExecutionMetrics:
         """Execute arbitrage opportunity with ultra-low latency."""
         execution_id = f"exec_{int(time.time() * 1000000)}"
 
@@ -230,9 +227,7 @@ class HighFrequencyExecutor:
                     result = await self._execute_ultra_fast(opportunity)
                 else:
                     # Retry: Use more reliable method with backoff
-                    await asyncio.sleep(
-                        self.retry_delay_ms * (2 ** (attempt - 1)) / 1000
-                    )
+                    await asyncio.sleep(self.retry_delay_ms * (2 ** (attempt - 1)) / 1000)
                     result = await self._execute_reliable(opportunity)
 
                 if result and result.get("success", False):
@@ -247,9 +242,7 @@ class HighFrequencyExecutor:
 
         return False, {"error": last_error, "attempts": self.max_retries + 1}
 
-    async def _execute_ultra_fast(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Dict[str, Any]:
+    async def _execute_ultra_fast(self, opportunity: ArbitrageOpportunity) -> Dict[str, Any]:
         """Ultra-fast execution using optimized HTTP client."""
         try:
             # Try aiohttp first (usually faster)
@@ -269,9 +262,7 @@ class HighFrequencyExecutor:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def _execute_reliable(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Dict[str, Any]:
+    async def _execute_reliable(self, opportunity: ArbitrageOpportunity) -> Dict[str, Any]:
         """More reliable execution with additional validation."""
         try:
             # Use original client with enhanced error handling
@@ -290,9 +281,7 @@ class HighFrequencyExecutor:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def _execute_with_aiohttp(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Dict[str, Any]:
+    async def _execute_with_aiohttp(self, opportunity: ArbitrageOpportunity) -> Dict[str, Any]:
         """Execute using aiohttp with direct API calls."""
         try:
             # Construct direct API request
@@ -317,9 +306,7 @@ class HighFrequencyExecutor:
 
                 # Process results
                 buy_success = isinstance(results[0], dict) and results[0].get("success")
-                sell_success = isinstance(results[1], dict) and results[1].get(
-                    "success"
-                )
+                sell_success = isinstance(results[1], dict) and results[1].get("success")
 
                 if buy_success and sell_success:
                     return {
@@ -345,9 +332,7 @@ class HighFrequencyExecutor:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def _execute_with_httpx(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Dict[str, Any]:
+    async def _execute_with_httpx(self, opportunity: ArbitrageOpportunity) -> Dict[str, Any]:
         """Execute using httpx client."""
         try:
             # Similar to aiohttp but using httpx
@@ -371,9 +356,7 @@ class HighFrequencyExecutor:
 
                 # Process results
                 buy_success = isinstance(results[0], dict) and results[0].get("success")
-                sell_success = isinstance(results[1], dict) and results[1].get(
-                    "success"
-                )
+                sell_success = isinstance(results[1], dict) and results[1].get("success")
 
                 if buy_success and sell_success:
                     return {
@@ -391,9 +374,7 @@ class HighFrequencyExecutor:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def _execute_with_original_client(
-        self, opportunity: ArbitrageOpportunity
-    ) -> Dict[str, Any]:
+    async def _execute_with_original_client(self, opportunity: ArbitrageOpportunity) -> Dict[str, Any]:
         """Execute using original client as fallback."""
         try:
             success, result = await self.client.execute_arbitrage(opportunity)
@@ -409,26 +390,20 @@ class HighFrequencyExecutor:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    async def _submit_order_aiohttp(
-        self, market_id: str, side: str, price: int, quantity: int
-    ) -> Dict[str, Any]:
+    async def _submit_order_aiohttp(self, market_id: str, side: str, price: int, quantity: int) -> Dict[str, Any]:
         """Submit order using aiohttp client."""
         # This would implement direct API call to Kalshi
         # For now, return mock success
         await asyncio.sleep(0.01)  # Simulate API call
         return {"success": True, "order_id": f"aio_{market_id}_{side}"}
 
-    async def _submit_order_httpx(
-        self, market_id: str, side: str, price: int, quantity: int
-    ) -> Dict[str, Any]:
+    async def _submit_order_httpx(self, market_id: str, side: str, price: int, quantity: int) -> Dict[str, Any]:
         """Submit order using httpx client."""
         # This would implement direct API call to Kalshi
         await asyncio.sleep(0.01)  # Simulate API call
         return {"success": True, "order_id": f"httpx_{market_id}_{side}"}
 
-    async def execute_batch(
-        self, opportunities: List[ArbitrageOpportunity]
-    ) -> List[ExecutionMetrics]:
+    async def execute_batch(self, opportunities: List[ArbitrageOpportunity]) -> List[ExecutionMetrics]:
         """Execute multiple opportunities concurrently."""
         logger.info(f"Executing batch of {len(opportunities)} opportunities")
 
@@ -454,9 +429,7 @@ class HighFrequencyExecutor:
 
         return execution_metrics
 
-    async def get_order_status(
-        self, order_id: str, max_attempts: int = 3
-    ) -> Optional[Dict[str, Any]]:
+    async def get_order_status(self, order_id: str, max_attempts: int = 3) -> Optional[Dict[str, Any]]:
         """Get order status with optimized calls."""
         for attempt in range(max_attempts):
             try:
@@ -514,11 +487,7 @@ class HighFrequencyExecutor:
         avg_latency = sum(self.execution_times) / len(self.execution_times)
         successful_executions = [m for m in self.execution_history if m.success]
 
-        success_rate = (
-            len(successful_executions) / len(self.execution_history)
-            if self.execution_history
-            else 0
-        )
+        success_rate = len(successful_executions) / len(self.execution_history) if self.execution_history else 0
 
         slippages = [m.slippage_cents for m in self.execution_history if m.success]
         avg_slippage = sum(slippages) / len(slippages) if slippages else 0
@@ -529,9 +498,7 @@ class HighFrequencyExecutor:
             "success_rate": success_rate * 100,
             "avg_slippage_cents": avg_slippage,
             "active_orders": len(self.active_orders),
-            "recent_latency": self.execution_times[-10:]
-            if len(self.execution_times) >= 10
-            else self.execution_times,
+            "recent_latency": self.execution_times[-10:] if len(self.execution_times) >= 10 else self.execution_times,
         }
 
     async def cleanup_old_orders(self):
@@ -539,20 +506,14 @@ class HighFrequencyExecutor:
         cutoff_time = datetime.now(timezone.utc) - timedelta(hours=24)
 
         # Clean up active orders that are too old
-        old_orders = [
-            order_id
-            for order_id, metrics in self.active_orders.items()
-            if metrics.start_time < cutoff_time
-        ]
+        old_orders = [order_id for order_id, metrics in self.active_orders.items() if metrics.start_time < cutoff_time]
 
         for order_id in old_orders:
             logger.warning(f"Removing old order from tracking: {order_id}")
             self.active_orders.pop(order_id, None)
 
         # Clean up execution history
-        self.execution_history = [
-            m for m in self.execution_history if m.start_time > cutoff_time
-        ]
+        self.execution_history = [m for m in self.execution_history if m.start_time > cutoff_time]
 
         logger.info(f"Cleaned up {len(old_orders)} old orders")
 
@@ -631,9 +592,7 @@ class TradingEngineManager:
 
             client = KalshiClient(self.config)
 
-            executor = HighFrequencyExecutor(
-                client=client, portfolio=self.portfolio, **config
-            )
+            executor = HighFrequencyExecutor(client=client, portfolio=self.portfolio, **config)
 
             self.executors[strategy_name] = executor
             self.active_strategies[strategy_name] = False
@@ -651,9 +610,7 @@ class TradingEngineManager:
         executor = self.executors[strategy]
         return await executor.execute_opportunity_fast(opportunity)
 
-    async def execute_with_load_balancing(
-        self, opportunity: ArbitrageOpportunity
-    ) -> ExecutionMetrics:
+    async def execute_with_load_balancing(self, opportunity: ArbitrageOpportunity) -> ExecutionMetrics:
         """Execute opportunity using load balancing."""
         # Choose executor based on current load and performance
         best_executor = self._choose_best_executor()
@@ -662,9 +619,7 @@ class TradingEngineManager:
             return await best_executor.execute_opportunity_fast(opportunity)
         else:
             # Fallback to balanced executor
-            return await self.executors["balanced"].execute_opportunity_fast(
-                opportunity
-            )
+            return await self.executors["balanced"].execute_opportunity_fast(opportunity)
 
     def _choose_best_executor(self) -> Optional[HighFrequencyExecutor]:
         """Choose best executor based on performance and load."""
@@ -690,9 +645,7 @@ class TradingEngineManager:
             latency_weight = 1 / max(1, avg_latency / 1000)
 
             # Load factor
-            load_factor = 1 - (
-                len(executor.active_orders) / executor.max_concurrent_orders
-            )
+            load_factor = 1 - (len(executor.active_orders) / executor.max_concurrent_orders)
 
             return success_weight * latency_weight * load_factor
 

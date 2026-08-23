@@ -11,12 +11,12 @@ This is the most critical safety feature - it can save your entire account.
 """
 
 import asyncio
+import logging
 import signal
 import sys
-from enum import Enum
-from typing import Optional, Callable, List
 from datetime import datetime, timezone
-import logging
+from enum import Enum
+from typing import Callable, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -185,9 +185,7 @@ class KillSwitch:
             if hasattr(self.bot, "_detection_running"):
                 self.bot._detection_running = False
 
-        logger.info(
-            "✓ Soft kill complete - New trades stopped, existing positions maintained"
-        )
+        logger.info("✓ Soft kill complete - New trades stopped, existing positions maintained")
 
     async def _hard_kill(self) -> None:
         """
@@ -218,15 +216,11 @@ class KillSwitch:
                 positions = list(self.bot.portfolio.positions.values())
                 for position in positions:
                     try:
-                        logger.info(
-                            f"Attempting to close position: {position.market_id}"
-                        )
+                        logger.info(f"Attempting to close position: {position.market_id}")
                         # Note: Actual close logic depends on your position structure
                         # This is a placeholder - implement based on your needs
                     except Exception as e:
-                        logger.error(
-                            f"Failed to close position {position.market_id}: {e}"
-                        )
+                        logger.error(f"Failed to close position {position.market_id}: {e}")
 
         logger.info("✓ Hard kill complete - All orders cancelled, positions closed")
 
@@ -291,22 +285,14 @@ class KillSwitch:
         def signal_handler(signum, frame):
             logger.critical("Received interrupt signal - Triggering emergency kill")
             # Can't use await in signal handler, so create task
-            asyncio.create_task(
-                self.trigger(
-                    KillLevel.EMERGENCY, KillReason.PANIC_BUTTON, "Keyboard interrupt"
-                )
-            )
+            asyncio.create_task(self.trigger(KillLevel.EMERGENCY, KillReason.PANIC_BUTTON, "Keyboard interrupt"))
 
         signal.signal(signal.SIGINT, signal_handler)
         signal.signal(signal.SIGTERM, signal_handler)
 
-        logger.info(
-            "Signal handlers registered - Press Ctrl+C twice for emergency kill"
-        )
+        logger.info("Signal handlers registered - Press Ctrl+C twice for emergency kill")
 
-    async def auto_check_and_kill(
-        self, daily_pnl_cents: int, consecutive_failures: int
-    ) -> bool:
+    async def auto_check_and_kill(self, daily_pnl_cents: int, consecutive_failures: int) -> bool:
         """
         Automatic kill switch checks
 
@@ -346,9 +332,7 @@ class KillSwitch:
                 return False
 
             if self._kill_level == KillLevel.EMERGENCY:
-                logger.error(
-                    "Cannot resume from EMERGENCY kill - manual intervention required"
-                )
+                logger.error("Cannot resume from EMERGENCY kill - manual intervention required")
                 return False
 
             # Reset kill state
@@ -390,9 +374,7 @@ class KillSwitchMiddleware:
         def decorator(func):
             async def wrapper(*args, **kwargs):
                 if kill_switch.is_killed:
-                    logger.warning(
-                        f"Kill switch active - blocking call to {func.__name__}"
-                    )
+                    logger.warning(f"Kill switch active - blocking call to {func.__name__}")
                     return False, 0
                 return await func(*args, **kwargs)
 

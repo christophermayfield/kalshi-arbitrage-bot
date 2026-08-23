@@ -5,16 +5,17 @@ Optimized for high-frequency trading with real-time adjustments
 
 import asyncio
 import logging
-from typing import Dict, List, Optional, Tuple, Any
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
+
 import numpy as np
-from collections import deque
 import redis.asyncio as redis
 
-from .real_time_risk import RealTimeRiskManager, RiskLevel, RiskType
 from ..utils.performance_cache import PerformanceCache
+from .real_time_risk import RealTimeRiskManager, RiskLevel, RiskType
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,7 @@ class DynamicPositionSizer:
     def __init__(self, config: Dict[str, Any], risk_manager: RealTimeRiskManager):
         self.config = config
         self.risk_manager = risk_manager
-        self.sizing_config = PositionSizingConfig(**config.get("position_sizing", {}))
+        self.sizing_config = PositionSizeConfig(**config.get("position_sizing", {}))
 
         # Performance tracking
         self.performance_history: deque = deque(maxlen=1000)
@@ -133,9 +134,7 @@ class DynamicPositionSizer:
         self.portfolio_value: float = 0.0
         self.available_capital: float = 0.0
 
-        logger.info(
-            f"Dynamic Position Sizer initialized with {self.sizing_config.strategy.value} strategy"
-        )
+        logger.info(f"Dynamic Position Sizer initialized with {self.sizing_config.strategy.value} strategy")
 
     async def initialize(self) -> None:
         """Initialize position sizer with existing data"""
@@ -189,15 +188,11 @@ class DynamicPositionSizer:
             elif self.sizing_config.strategy == PositionSizingStrategy.VOLATILITY_BASED:
                 size = await self._calculate_volatility_based_size(symbol, volatility)
             elif self.sizing_config.strategy == PositionSizingStrategy.KELLY_CRITERION:
-                size = await self._calculate_kelly_size(
-                    symbol, opportunity_confidence, expected_return
-                )
+                size = await self._calculate_kelly_size(symbol, opportunity_confidence, expected_return)
             elif self.sizing_config.strategy == PositionSizingStrategy.RISK_PARITY:
                 size = await self._calculate_risk_parity_size(symbol)
             elif self.sizing_config.strategy == PositionSizingStrategy.ADAPTIVE:
-                size = await self._calculate_adaptive_size(
-                    symbol, opportunity_confidence
-                )
+                size = await self._calculate_adaptive_size(symbol, opportunity_confidence)
             else:  # PERCENTAGE_RISK
                 size = await self._calculate_percentage_risk_size(symbol)
 
@@ -208,9 +203,7 @@ class DynamicPositionSizer:
             final_size = self._apply_constraints(risk_adjusted_size)
 
             # Calculate risk score and factors
-            risk_score, factors = await self._calculate_size_risk_score(
-                symbol, final_size
-            )
+            risk_score, factors = await self._calculate_size_risk_score(symbol, final_size)
 
             # Generate warnings
             warnings = await self._generate_warnings(symbol, final_size, risk_score)
@@ -261,9 +254,7 @@ class DynamicPositionSizer:
         size = self.sizing_config.base_size * symbol_adjustment
         return min(size, self.sizing_config.max_size)
 
-    async def _calculate_volatility_based_size(
-        self, symbol: str, volatility: Optional[float] = None
-    ) -> float:
+    async def _calculate_volatility_based_size(self, symbol: str, volatility: Optional[float] = None) -> float:
         """Calculate volatility-adjusted position size"""
         if volatility is None:
             volatility = await self._get_symbol_volatility(symbol)
@@ -287,9 +278,7 @@ class DynamicPositionSizer:
 
         return size * confidence_adjustment
 
-    async def _calculate_kelly_size(
-        self, symbol: str, confidence: float, expected_return: float
-    ) -> float:
+    async def _calculate_kelly_size(self, symbol: str, confidence: float, expected_return: float) -> float:
         """Calculate Kelly criterion position size"""
         symbol_metrics = self.symbol_performance.get(symbol)
 
@@ -371,9 +360,7 @@ class DynamicPositionSizer:
         performance_score = 0.0
 
         # Hit rate component (40% weight)
-        performance_score += (
-            symbol_metrics.hit_rate - 0.5
-        ) * 0.8  # Scale to [-0.4, 0.4]
+        performance_score += (symbol_metrics.hit_rate - 0.5) * 0.8  # Scale to [-0.4, 0.4]
 
         # Sharpe ratio component (30% weight)
         if symbol_metrics.sharpe_ratio > 0:
@@ -384,9 +371,7 @@ class DynamicPositionSizer:
         symbol_recent_trades = [t for t in recent_trades if t["symbol"] == symbol]
 
         if symbol_recent_trades:
-            recent_hit_rate = sum(
-                1 for t in symbol_recent_trades if t["pnl"] > 0
-            ) / len(symbol_recent_trades)
+            recent_hit_rate = sum(1 for t in symbol_recent_trades if t["pnl"] > 0) / len(symbol_recent_trades)
             performance_score += (recent_hit_rate - 0.5) * 0.6  # Scale to [-0.3, 0.3]
 
         # Convert performance score to size multiplier
@@ -441,10 +426,7 @@ class DynamicPositionSizer:
                         RiskType.POSITION_SIZE,
                         RiskType.PORTFOLIO_EXPOSURE,
                     ]:
-                        if (
-                            restrictive_alert is None
-                            or alert.current_value > restrictive_alert.current_value
-                        ):
+                        if restrictive_alert is None or alert.current_value > restrictive_alert.current_value:
                             restrictive_alert = alert
 
                 if restrictive_alert:
@@ -462,9 +444,7 @@ class DynamicPositionSizer:
         """Apply min/max constraints"""
         return max(self.sizing_config.min_size, min(size, self.sizing_config.max_size))
 
-    async def _calculate_size_risk_score(
-        self, symbol: str, size: float
-    ) -> Tuple[float, Dict[str, float]]:
+    async def _calculate_size_risk_score(self, symbol: str, size: float) -> Tuple[float, Dict[str, float]]:
         """Calculate risk score for position size"""
         factors = {}
 
@@ -503,9 +483,7 @@ class DynamicPositionSizer:
 
         return overall_score, factors
 
-    async def _generate_warnings(
-        self, symbol: str, size: float, risk_score: float
-    ) -> List[str]:
+    async def _generate_warnings(self, symbol: str, size: float, risk_score: float) -> List[str]:
         """Generate warnings for position sizing"""
         warnings = []
 
@@ -526,11 +504,7 @@ class DynamicPositionSizer:
 
         # Performance warnings
         symbol_metrics = self.symbol_performance.get(symbol)
-        if (
-            symbol_metrics
-            and symbol_metrics.hit_rate < 0.4
-            and symbol_metrics.total_trades > 10
-        ):
+        if symbol_metrics and symbol_metrics.hit_rate < 0.4 and symbol_metrics.total_trades > 10:
             warnings.append("Poor historical performance for symbol")
 
         # Portfolio warnings
@@ -579,9 +553,7 @@ class DynamicPositionSizer:
         """Update portfolio value from risk manager"""
         try:
             metrics = await self.risk_manager.get_risk_metrics()
-            self.portfolio_value = metrics.get("portfolio_risk", {}).get(
-                "total_value", 10000.0
-            )
+            self.portfolio_value = metrics.get("portfolio_risk", {}).get("total_value", 10000.0)
             self.available_capital = self.portfolio_value * 0.8  # Keep 20% cash
         except Exception as e:
             logger.error(f"Portfolio value update failed: {e}")
@@ -637,38 +609,29 @@ class DynamicPositionSizer:
         except Exception as e:
             logger.error(f"Performance data loading failed: {e}")
 
-    async def update_trade_result(
-        self, symbol: str, pnl: float, holding_time: timedelta, confidence: float
-    ) -> None:
+    async def update_trade_result(self, symbol: str, pnl: float, holding_time: timedelta, confidence: float) -> None:
         """Update performance metrics after trade completion"""
         try:
             # Update overall metrics
             self.current_metrics.total_trades += 1
             self.current_metrics.total_pnl += pnl
             self.current_metrics.avg_holding_time = (
-                self.current_metrics.avg_holding_time
-                * (self.current_metrics.total_trades - 1)
+                self.current_metrics.avg_holding_time * (self.current_metrics.total_trades - 1)
                 + holding_time.total_seconds()
             ) / self.current_metrics.total_trades
 
             if pnl > 0:
                 self.current_metrics.winning_trades += 1
                 self.current_metrics.avg_win = (
-                    self.current_metrics.avg_win
-                    * (self.current_metrics.winning_trades - 1)
-                    + pnl
+                    self.current_metrics.avg_win * (self.current_metrics.winning_trades - 1) + pnl
                 ) / self.current_metrics.winning_trades
             else:
                 self.current_metrics.losing_trades += 1
                 self.current_metrics.avg_loss = (
-                    self.current_metrics.avg_loss
-                    * (self.current_metrics.losing_trades - 1)
-                    + abs(pnl)
+                    self.current_metrics.avg_loss * (self.current_metrics.losing_trades - 1) + abs(pnl)
                 ) / self.current_metrics.losing_trades
 
-            self.current_metrics.hit_rate = (
-                self.current_metrics.winning_trades / self.current_metrics.total_trades
-            )
+            self.current_metrics.hit_rate = self.current_metrics.winning_trades / self.current_metrics.total_trades
 
             # Update symbol-specific metrics
             symbol_metrics = await self._get_symbol_metrics(symbol)
@@ -683,13 +646,10 @@ class DynamicPositionSizer:
             else:
                 symbol_metrics.losing_trades += 1
                 symbol_metrics.avg_loss = (
-                    symbol_metrics.avg_loss * (symbol_metrics.losing_trades - 1)
-                    + abs(pnl)
+                    symbol_metrics.avg_loss * (symbol_metrics.losing_trades - 1) + abs(pnl)
                 ) / symbol_metrics.losing_trades
 
-            symbol_metrics.hit_rate = (
-                symbol_metrics.winning_trades / symbol_metrics.total_trades
-            )
+            symbol_metrics.hit_rate = symbol_metrics.winning_trades / symbol_metrics.total_trades
 
             # Add to performance history
             self.performance_history.append(
@@ -706,9 +666,7 @@ class DynamicPositionSizer:
             if len(self.performance_history) >= 20:
                 pnl_series = [p["pnl"] for p in list(self.performance_history)]
                 if np.std(pnl_series) > 0:
-                    self.current_metrics.sharpe_ratio = np.mean(pnl_series) / np.std(
-                        pnl_series
-                    )
+                    self.current_metrics.sharpe_ratio = np.mean(pnl_series) / np.std(pnl_series)
 
             # Save updated metrics
             await self._save_performance_data()
@@ -797,15 +755,9 @@ class DynamicPositionSizer:
                 "recent_decisions": recent_decisions[-10:],  # Last 10 decisions
                 "risk_adjustments": {
                     "total_adjustments": len(
-                        [
-                            d
-                            for d in recent_decisions
-                            if d["adjusted_size"] < d["recommended_size"]
-                        ]
+                        [d for d in recent_decisions if d["adjusted_size"] < d["recommended_size"]]
                     ),
-                    "avg_risk_score": np.mean(
-                        [d["risk_score"] for d in recent_decisions]
-                    ),
+                    "avg_risk_score": np.mean([d["risk_score"] for d in recent_decisions]),
                 },
             }
 
@@ -824,18 +776,14 @@ class DynamicPositionSizer:
 
 
 # Utility functions
-async def create_position_sizer(
-    config: Dict[str, Any], risk_manager: RealTimeRiskManager
-) -> DynamicPositionSizer:
+async def create_position_sizer(config: Dict[str, Any], risk_manager: RealTimeRiskManager) -> DynamicPositionSizer:
     """Create and initialize position sizer"""
     sizer = DynamicPositionSizer(config, risk_manager)
     await sizer.initialize()
     return sizer
 
 
-def calculate_optimal_size(
-    portfolio_value: float, risk_per_trade: float, stop_loss_pct: float
-) -> float:
+def calculate_optimal_size(portfolio_value: float, risk_per_trade: float, stop_loss_pct: float) -> float:
     """Calculate optimal position size based on risk parameters"""
     risk_amount = portfolio_value * risk_per_trade
     return risk_amount / stop_loss_pct
