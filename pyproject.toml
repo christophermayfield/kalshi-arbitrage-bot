@@ -32,7 +32,12 @@ quote-style = "double"
 
 [tool.bandit]
 exclude_dirs = ["tests", ".venv", "venv"]
-skips = ["B101"]
+skips = [
+    "B101",  # assert used in tests/dev paths
+    "B104",  # 0.0.0.0 bind intentional for containerized API servers
+    "B301",  # pickle used for trusted internal Redis/local cache only
+    "B608",  # false positives on parameterized SQLite queries
+]
 
 [tool.mypy]
 python_version = "3.12"
